@@ -1,0 +1,46 @@
+name: Familien-Assistent
+version: "0.1.0"
+slug: familien_assistent
+description: Nimmt Fotos, PDFs und Mails an, lässt sie von Claude auswerten und legt Vorschläge in Home Assistant ab.
+url: https://github.com/stephanb122-code/Family-App
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+homeassistant_api: true
+hassio_api: false
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:robot-happy-outline
+panel_title: Assistent-Dienst
+panel_admin: false
+map:
+  - media:rw
+options:
+  absender:
+    - name@beispiel.de
+  imap_server: imap.gmail.com
+  imap_benutzer: ""
+  imap_passwort: ""
+  abruf_minuten: 5
+  ki_entity: ai_task.claude
+  vorschlaege_liste: todo.assistent_vorschlage
+  ablage: familienordner/eingang
+  personen:
+    - "Familie=calendar.familie"
+  benachrichtigung: script.benachrichtigung_eltern
+schema:
+  absender:
+    - email
+  imap_server: str
+  imap_benutzer: str
+  imap_passwort: password
+  abruf_minuten: int(1,60)
+  ki_entity: str
+  vorschlaege_liste: str
+  ablage: str
+  personen:
+    - str
+  benachrichtigung: str?
