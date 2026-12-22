@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.8.0";
+const VERSION = "0.9.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -233,6 +233,15 @@ const BASE_CSS = `
   .hintcard .n { font-size:15px; font-weight:600; }
   .hintcard .s { font-size:13px; color:var(--fa-mute); }
   .err { color:#b3261e; font-size:13px; margin-top:8px; }
+  .dot { width:12px; height:12px; border-radius:50%; flex:0 0 12px; background:var(--fa-mute); }
+  .dot.ok { background:#3f8f5a; } .dot.warn { background:#d39a2c; } .dot.bad { background:#c0392b; } .dot.off { background:var(--fa-line); }
+  .sysgrid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:20px; align-items:start; }
+  .narrow .sysgrid { grid-template-columns:minmax(0,1fr); }
+  .sysgrid section h2 { display:flex; align-items:center; justify-content:flex-start; gap:8px; }
+  .sysbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+  .sysbar .chip { display:flex; gap:6px; align-items:center; border:0; color:inherit; font:inherit; font-size:13px; }
+  .row .v { font-size:13px; color:var(--fa-mute); text-align:right; white-space:nowrap; }
+  .linkbtn { background:none; border:0; color:var(--fa-accent); font-size:13px; padding:10px 14px; cursor:pointer; display:block; text-decoration:none; }
   .tile.more { background:transparent; border:1.5px dashed var(--fa-line); }
   .tile.more .n { color:var(--fa-accent); }
   .tile { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action:manipulation; }
@@ -468,7 +477,9 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "vsave") this._saveEdit();
     else if (act === "vcancel") this._closeForm();
     else if (act === "taskdone") this._taskDone(el.dataset.uid);
-    else if (act === "module") { this._module = el.dataset.m || null; if (this._module === "taschengeld") this._loadLedger(true); this._queue(); }
+    else if (act === "module") { this._module = el.dataset.m || null; if (this._module === "taschengeld") this._loadLedger(true); if (this._module === "system") this._loadSystem(true); this._queue(); }
+    else if (act === "sysref") this._loadSystem(true);
+    else if (act === "sysall") { this._sysAll = Object.assign({}, this._sysAll, { [el.dataset.k]: !(this._sysAll || {})[el.dataset.k] }); this._queue(); }
     else if (act === "kid") { this._kid = el.dataset.k; this._queue(); }
     else if (act === "tickweek") this._tickWeek(el.dataset.w);
     else if (act === "book") this._openBooking(el.dataset.t);
@@ -980,6 +991,9 @@ class FamilyAppPanel extends HTMLElement {
   /* ---------- Seite „Mehr“ und Taschengeld ---------- */
   _mehr() {
     if (this._module === "taschengeld") return this._taschengeld();
+    if (this._module === "system") return this._system();
+    const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin);
+    if (admin) this._loadSystem();
     const mods = [
       ["taschengeld", "Taschengeld", "💰", "Wochen abhaken, Portemonnaie", true],
       ["pakete", "Pakete", "📦", "kommt später", false],
@@ -988,11 +1002,254 @@ class FamilyAppPanel extends HTMLElement {
       ["aquarium", "Aquarium", "🐟", "kommt später", false],
       ["einstellungen", "Einstellungen", "⚙️", "kommt später", false],
     ];
+    if (admin) mods.push(["system", "System", "🩺", this._sysSummaryText(), true]);
     return `<header><div><h1>Mehr</h1></div></header>
       <div class="mods">${mods.map(([k, n, ic, sub, ok]) => `<button class="mod" data-act="module" data-m="${k}" ${ok ? "" : "disabled"}>
         <span class="mic">${ic}</span><span><span class="n">${n}</span><span class="s">${sub}</span></span></button>`).join("")}</div>
       <div class="ver">Family App ${VERSION}</div>`;
   }
+
+  /* ---------- Seite „System“ (nur für Admins) ---------- */
+  _sysCfg() { return this._cfg().system || {}; }
+  _ago(ts) {
+    if (!ts) return "nie";
+    const t = new Date(ts).getTime();
+    if (!isFinite(t)) return "–";
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < -1) { const f = -m; return f < 60 ? `in ${f} Min.` : f < 1440 ? `in ${Math.round(f / 60)} Std.` : `in ${Math.round(f / 1440)} Tagen`; }
+    if (m < 1) return "gerade eben";
+    if (m < 60) return `vor ${m} Min.`;
+    if (m < 1440) return `vor ${Math.round(m / 60)} Std.`;
+    const d = Math.round(m / 1440);
+    return d === 1 ? "vor 1 Tag" : `vor ${d} Tagen`;
+  }
+  _hoursSince(ts) { const t = new Date(ts).getTime(); return isFinite(t) ? (Date.now() - t) / 36e5 : Infinity; }
+
+  async _loadSystem(force) {
+    const h = this._hass;
+    if (!h || !h.callWS || !h.user || !h.user.is_admin) return;
+    if (!force && this._sys && Date.now() - (this._sysAt || 0) < 60000) return;
+    if (this._sysBusy) return;
+    this._sysBusy = true;
+    this._sysAt = Date.now();
+    const ws = async (msg) => { try { return await h.callWS(msg); } catch (e) { return null; } };
+    const [entries, issues, traces, backups] = await Promise.all([
+      ws({ type: "config_entries/get" }),
+      ws({ type: "repairs/list_issues" }),
+      ws({ type: "trace/list", domain: "automation" }),
+      ws({ type: "backup/info" }),
+    ]);
+    this._sys = { entries, issues, traces, backups };
+    this._sysBusy = false;
+    this._queue();
+  }
+
+  // Ampel-Zeilen für alle Bereiche: [{l:"ok|warn|bad|off", n, s, v}]
+  _sysData() {
+    const h = this._hass, st = h.states, cfg = this._sysCfg(), sys = this._sys || {};
+    const out = {};
+    const row = (l, n, s, v) => ({ l, n, s: s || "", v: v || "" });
+    const ALL = Object.keys(st).map((id) => st[id].entity_id === id ? st[id] : Object.assign({}, st[id], { entity_id: id }));
+
+    // KI & Assistent
+    const ac = this._aCfg();
+    const ki = [];
+    const fa = st[cfg.assistant_sensor || "sensor.familien_assistent"];
+    if (!fa || fa.state === "unavailable" || fa.state === "unknown") ki.push(row("bad", "Familien-Assistent", "Dienst läuft nicht – unter Einstellungen → Apps neu starten"));
+    else if (fa.state === "fehler") ki.push(row("bad", "Familien-Assistent", fa.attributes.letzter_fehler || "Fehler", this._ago(fa.attributes.letzter_fehler_zeit)));
+    else ki.push(row("ok", "Familien-Assistent", `Version ${fa.attributes.version || "?"} · läuft`, ""));
+    if (fa && fa.attributes) {
+      const pf = fa.attributes.postfach;
+      if (!pf || pf === "nicht eingerichtet") ki.push(row("warn", "Postfach", "noch nicht eingerichtet (App-Passwort fehlt)"));
+      else {
+        const age = this._hoursSince(fa.attributes.letzter_abruf);
+        ki.push(row(age < 1 ? "ok" : age < 3 ? "warn" : "bad", "Postfach", age < 3 ? "wird regelmäßig abgerufen" : "kein Abruf seit Längerem – Passwort prüfen", this._ago(fa.attributes.letzter_abruf)));
+      }
+    }
+    const kiEnt = st[cfg.ki_entity || "ai_task.arbeitszimmer_claude_ai_task"];
+    ki.push(row(!kiEnt ? "bad" : kiEnt.state === "unavailable" ? "bad" : "ok", "Claude (KI)", !kiEnt ? "KI-Integration fehlt" : kiEnt.state === "unavailable" ? "nicht erreichbar – API-Schlüssel oder Guthaben prüfen" : "verbunden"));
+    if (fa && fa.attributes) {
+      const n = Number(fa.attributes.dokumente_monat || 0);
+      const per = Number(cfg.cost_per_document || 0.025);
+      ki.push(row("ok", "Kosten diesen Monat", `${n} Dokument${n === 1 ? "" : "e"} ausgewertet · grobe Schätzung`, `≈ ${this._euro(n * per)}`));
+    }
+    if (ac.proposals && st[ac.proposals]) {
+      const open = Number(st[ac.proposals].state) || 0;
+      ki.push(row(open > 5 ? "warn" : "ok", "Offene Vorschläge", open ? "warten auf Prüfung" : "nichts offen", String(open)));
+    }
+    out.ki = ki;
+
+    // Verbindungen
+    const names = { google: "Google Kalender", cloud: "Nabu Casa (Fernzugriff)", hacs: "Marketplace", hue: "Philips Hue", fritz: "FRITZ!Box", anthropic: "Claude (Anthropic)", mobile_app: "HA-App auf Handys", better_thermostat: "Better Thermostat", ha_mcp_tools: "KI-Werkzeug (BieAi)", tapo: "Tapo", shelly: "Shelly", zha: "Zigbee", matter: "Matter" };
+    const lvl = (e) => e.disabled_by ? "off" : e.state === "loaded" ? "ok" : e.state === "setup_retry" || e.state === "setup_in_progress" ? "warn" : e.state === "not_loaded" ? "warn" : "bad";
+    const stText = { loaded: "verbunden", setup_retry: "verbindet neu …", setup_error: "Einrichtung fehlgeschlagen", migration_error: "Fehler nach Update", failed_unload: "hängt", not_loaded: "nicht geladen", setup_in_progress: "startet …" };
+    const con = [];
+    const entries = Array.isArray(sys.entries) ? sys.entries : null;
+    if (entries) {
+      const rank = { bad: 0, warn: 1, ok: 2, off: 3 };
+      const byDom = {};
+      for (const e of entries) {
+        if (!names[e.domain]) continue;
+        const l = lvl(e);
+        const cur = byDom[e.domain];
+        if (!cur || rank[l] < rank[cur.l]) byDom[e.domain] = { l, e, n: (cur ? cur.n : 0) + 1 };
+        else cur.n++;
+      }
+      for (const d of Object.keys(names)) {
+        const b = byDom[d];
+        if (!b) continue;
+        const why = b.l === "ok" ? (b.n > 1 ? `${b.n} Verbindungen` : "verbunden") : `${b.e.title}: ${stText[b.e.state] || b.e.state}${b.e.reason ? " – " + b.e.reason : ""}`;
+        con.push(row(b.l, names[d], why));
+      }
+      const rem = st["binary_sensor.remote_ui"];
+      if (rem) {
+        const i = con.findIndex((r) => r.n.startsWith("Nabu Casa"));
+        const r = row(rem.state === "on" ? "ok" : "bad", "Nabu Casa (Fernzugriff)", rem.state === "on" ? "von unterwegs erreichbar" : "Fernzugriff aus – App von unterwegs nicht erreichbar");
+        if (i >= 0) con[i] = r; else con.push(r);
+      }
+      const other = entries.filter((e) => !names[e.domain] && !e.disabled_by);
+      const bad = other.filter((e) => lvl(e) !== "ok");
+      for (const e of bad) con.push(row(lvl(e), e.title || e.domain, `${e.domain}: ${stText[e.state] || e.state}${e.reason ? " – " + e.reason : ""}`));
+      con.push(row("ok", "Weitere Integrationen", bad.length ? `${other.length - bad.length} von ${other.length} laufen` : `alle ${other.length} laufen`));
+    } else con.push(row("off", "Verbindungen", "werden geladen …"));
+    const issues = sys.issues && Array.isArray(sys.issues.issues) ? sys.issues.issues.filter((i) => !i.ignored && !i.dismissed_version) : [];
+    if (issues.length) {
+      for (const i of issues.slice(0, 6)) con.push(row(i.severity === "error" || i.severity === "critical" ? "bad" : "warn", "Reparatur: " + (i.domain || "System"), String(i.translation_key || i.issue_id).replace(/_/g, " ")));
+      if (issues.length > 6) con.push(row("warn", "Weitere Reparaturen", "unter Einstellungen → Reparaturen", String(issues.length - 6)));
+    }
+    out.con = con;
+
+    // Automationen
+    const last = {};
+    const traces = Array.isArray(sys.traces) ? sys.traces : [];
+    for (const t of traces) {
+      const k = t.item_id;
+      const ts = (t.timestamp && t.timestamp.start) || "";
+      if (!last[k] || ts > last[k].ts) last[k] = { ts, t };
+    }
+    const autos = ALL.filter((s) => s.entity_id.startsWith("automation."));
+    const arows = autos.map((a) => {
+      const tr = last[a.attributes.id];
+      const err = tr && (tr.t.error || tr.t.script_execution === "error");
+      const n = a.attributes.friendly_name || a.entity_id;
+      if (a.state === "unavailable") return row("bad", n, "fehlerhaft – lässt sich nicht laden");
+      if (err) return row("bad", n, "Fehler beim letzten Lauf" + (tr.t.error ? ": " + tr.t.error : ""), this._ago(tr.ts));
+      if (a.state === "off") return row("off", n, "ausgeschaltet");
+      return row("ok", n, a.attributes.last_triggered ? "zuletzt gelaufen" : "noch nie ausgelöst", a.attributes.last_triggered ? this._ago(a.attributes.last_triggered) : "");
+    });
+    const rk = { bad: 0, warn: 1, off: 2, ok: 3 };
+    arows.sort((a, b) => rk[a.l] - rk[b.l] || a.n.localeCompare(b.n, "de"));
+    out.auto = arows;
+
+    // Backups
+    const bk = [];
+    const lastOk = st[cfg.backup_last || "sensor.backup_letztes_erfolgreiches_automatisches_backup"];
+    const lastTry = st[cfg.backup_attempt || "sensor.backup_zuletzt_versuchtes_automatisches_backup"];
+    const next = st[cfg.backup_next || "sensor.backup_nachstes_geplantes_automatisches_backup"];
+    const size = st[cfg.backup_size || "sensor.backup_grosse_des_letzten_erfolgreichen_automatischen_backups"];
+    if (lastOk) {
+      const age = this._hoursSince(lastOk.state);
+      bk.push(row(age < 30 ? "ok" : age < 72 ? "warn" : "bad", "Letztes Backup", size && isFinite(Number(size.state)) ? `${Math.round(Number(size.state))} MB` : "", this._ago(lastOk.state)));
+    } else bk.push(row("bad", "Letztes Backup", "keine Angaben – Backup-Einstellungen prüfen"));
+    if (lastTry && lastOk && new Date(lastTry.state) - new Date(lastOk.state) > 3600e3) bk.push(row("bad", "Letzter Versuch", "fehlgeschlagen", this._ago(lastTry.state)));
+    if (next) bk.push(row("ok", "Nächstes Backup", "automatisch", this._ago(next.state)));
+    const binfo = sys.backups;
+    if (binfo && Array.isArray(binfo.backups) && binfo.backups.length) {
+      const newest = binfo.backups.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+      const agentName = (id) => id === "backup.local" || id === "hassio.local" ? "Home Assistant (lokal)" : id === "cloud.cloud" ? "Nabu Casa Cloud" : id.startsWith("hassio.") ? "Netzlaufwerk " + id.slice(7) : id;
+      const ag = Object.keys(newest.agents || {});
+      bk.push(row(ag.length > 1 ? "ok" : "warn", "Speicherorte", ag.length ? ag.map(agentName).join(", ") : "unbekannt", ag.length > 1 ? "" : "nur 1 Ort"));
+      bk.push(row("ok", "Gespeicherte Backups", "insgesamt", String(binfo.backups.length)));
+    }
+    out.backup = bk;
+
+    // Batterien
+    const ex = new RegExp(cfg.battery_exclude || "auto_|ladezustand|ladestatus|hochvolt|flipz4|sm_x616b|iphone", "i");
+    const bat = ALL.filter((s) => s.entity_id.startsWith("sensor.") && s.attributes.device_class === "battery" && !ex.test(s.entity_id + " " + (s.attributes.friendly_name || "")));
+    const brows = bat.map((s) => {
+      const n = (s.attributes.friendly_name || s.entity_id).replace(/\s*(Batterie(stand)?|Battery level)\s*$/i, "");
+      const v = Number(s.state);
+      if (!isFinite(v)) return row("off", n, "nicht erreichbar");
+      return row(v < 20 ? "bad" : v < 35 ? "warn" : "ok", n, v < 20 ? "bald wechseln" : "", `${Math.round(v)} %`);
+    });
+    brows.sort((a, b) => rk[a.l] - rk[b.l] || (parseFloat(a.v) || 999) - (parseFloat(b.v) || 999));
+    out.batt = brows;
+
+    // Handys, Push, GPS
+    const ph = [];
+    const pushes = Object.keys((h.services && h.services.notify) || {}).filter((k) => k.startsWith("mobile_app_"));
+    const persons = ALL.filter((s) => s.entity_id.startsWith("person."));
+    for (const p of persons) {
+      const trk = (p.attributes.device_trackers || []).map((id) => st[id]).filter(Boolean);
+      const gps = trk.find((t) => t.attributes.source_type === "gps");
+      const n = p.attributes.friendly_name || p.entity_id;
+      if (!gps) ph.push(row("warn", n, "kein GPS – HA-App noch nicht eingerichtet"));
+      else {
+        const age = this._hoursSince(gps.last_updated);
+        ph.push(row(age < 6 ? "ok" : age < 24 ? "warn" : "bad", n, age < 24 ? "GPS-Ortung aktiv" : "GPS meldet sich nicht – Standortfreigabe in der App prüfen", this._ago(gps.last_updated)));
+      }
+    }
+    ph.push(row(pushes.length ? "ok" : "bad", "Push-Nachrichten", pushes.length ? `${pushes.length} Gerät${pushes.length === 1 ? "" : "e"} angemeldet` : "kein Gerät angemeldet"));
+    out.phones = ph;
+
+    // Updates
+    const ups = ALL.filter((s) => s.entity_id.startsWith("update.") && s.state === "on");
+    out.upd = ups.length
+      ? ups.map((u) => row("warn", u.attributes.title || u.attributes.friendly_name, `${u.attributes.installed_version || "?"} → ${u.attributes.latest_version || "?"}`))
+      : [row("ok", "Alles aktuell", "keine Updates offen")];
+    return out;
+  }
+
+  _sysCounts(d) {
+    const all = [].concat(...Object.values(d));
+    return { bad: all.filter((r) => r.l === "bad").length, warn: all.filter((r) => r.l === "warn").length };
+  }
+  _sysSummaryText() {
+    try {
+      const c = this._sysCounts(this._sysData());
+      return c.bad ? `${c.bad} Problem${c.bad === 1 ? "" : "e"}` : c.warn ? `${c.warn} Hinweis${c.warn === 1 ? "" : "e"}` : "Alles in Ordnung";
+    } catch (_) { return "Verbindungen, Backups, KI"; }
+  }
+
+  _system() {
+    const h = this._hass;
+    const back = `<button class="backlink" data-act="module" data-m="">‹ Mehr</button>`;
+    if (!h.user || !h.user.is_admin) return `<header class="dayhead"><div><div class="datehead">${back}</div><h1>System</h1></div></header><div class="empty">Nur für Eltern mit Admin-Zugang.</div>`;
+    this._loadSystem();
+    const d = this._sysData();
+    const c = this._sysCounts(d);
+    const worst = (rows) => rows.some((r) => r.l === "bad") ? "bad" : rows.some((r) => r.l === "warn") ? "warn" : "ok";
+    const rowsHtml = (rows) => rows.map((r) => `<div class="row"><span class="dot ${r.l}"></span><div class="t"><div class="n">${esc(r.n)}</div>${r.s ? `<div class="s">${esc(r.s)}</div>` : ""}</div>${r.v ? `<div class="v">${esc(r.v)}</div>` : ""}</div>`).join("");
+    const sec = (k, title, rows, opts = {}) => {
+      let shown = rows, more = "";
+      if (opts.collapse) {
+        const all = (this._sysAll || {})[k];
+        const prob = rows.filter((r) => r.l !== "ok");
+        if (!all) shown = prob.length ? prob : [];
+        const okN = rows.length - prob.length;
+        if (!all && !prob.length) shown = [{ l: "ok", n: opts.okText || "Alles in Ordnung", s: `${okN} ${opts.unit || "Einträge"}`, v: "" }];
+        more = `<button class="linkbtn" data-act="sysall" data-k="${k}">${all ? "Nur Auffälliges zeigen" : `Alle ${rows.length} zeigen`}</button>`;
+      }
+      return `<section><h2><span class="dot ${worst(rows)}"></span>${title}</h2><div class="list">${rowsHtml(shown)}${more}${opts.extra || ""}</div></section>`;
+    };
+    const billing = `<a class="linkbtn" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">Guthaben in der Anthropic Console ansehen ›</a>`;
+    const status = c.bad ? `<span class="dot bad"></span>${c.bad} Problem${c.bad === 1 ? "" : "e"}` : c.warn ? `<span class="dot warn"></span>${c.warn} Hinweis${c.warn === 1 ? "" : "e"}` : `<span class="dot ok"></span>Alles in Ordnung`;
+    return `
+      <header class="dayhead"><div><div class="datehead">${back}</div><h1>System</h1><div class="sub">Was die App zum Laufen braucht – nur für euch Eltern sichtbar.</div></div></header>
+      <div class="sysbar"><span class="chip">${status}</span><button class="chip" data-act="sysref">↻ Aktualisieren</button><span class="sub">Stand ${this._ago(this._sysAt)}</span></div>
+      <div class="sysgrid">
+        ${sec("ki", "KI-Assistent", d.ki, { extra: billing })}
+        ${sec("con", "Verbindungen", d.con)}
+        ${sec("backup", "Backups", d.backup)}
+        ${sec("phones", "Handys, Push & GPS", d.phones)}
+        ${sec("auto", "Automationen", d.auto, { collapse: true, okText: "Alle laufen", unit: "Automationen" })}
+        ${sec("batt", "Batterien", d.batt, { collapse: true, okText: "Alle Batterien gut", unit: "Geräte" })}
+        ${sec("upd", "Updates", d.upd)}
+      </div>
+      <div class="info">Bei Rot kommt eine Push-Nachricht. Updates bitte erst einspielen, wenn ihr zu Hause seid.</div>
+      <div class="ver">Family App ${VERSION}</div>`;
+  }
+
 
   _allowCfg() { return this._cfg().allowance || {}; }
   _kids() { return (this._allowCfg().kids || []).filter((k) => k.list); }

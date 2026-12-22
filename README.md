@@ -47,6 +47,10 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Vorschläge prüfen: Übernehmen, Ändern, Verwerfen; Termine landen im Kalender der Person, Einpacken als Aufgabe am Vortag
 - Liste „Familie Aufgaben“ zum Abhaken
 
+**0.9.0 – Seite „System“ (nur Admins, unter „Mehr“)**
+- Ampeln für KI-Assistent (Dienst, Postfach, Claude, Kostenschätzung), Verbindungen, Backups, Handys/Push/GPS, Automationen, Batterien, Updates
+- Optional unter `system:` anpassbar: `cost_per_document`, `battery_exclude` (Regex), `ki_entity`, Backup-Sensoren
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
