@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.9.0";
+const VERSION = "0.9.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -302,6 +302,15 @@ function isApple() {
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
+// Gemeinsamer Zustand für Uploads: Die Dateiauswahl liegt außerhalb der Karte,
+// damit ein Neuzeichnen oder ein neu erzeugtes Element sie nicht verliert.
+const FA_UPL = { msg: null, err: null };
+const FA_INST = new Set();
+const FA_NAV_KEY = "family-app-nav";
+function faSaveNav(page, module) { try { sessionStorage.setItem(FA_NAV_KEY, JSON.stringify({ page, module, t: Date.now() })); } catch (_) {} }
+function faLoadNav() { try { const v = JSON.parse(sessionStorage.getItem(FA_NAV_KEY) || "null"); return v && Date.now() - v.t < 15 * 60 * 1000 ? v : null; } catch (_) { return null; } }
+function faAll(fn) { for (const el of FA_INST) { try { fn(el); } catch (_) {} } }
+
 /* ---------- das Panel ---------- */
 class FamilyAppPanel extends HTMLElement {
   constructor() {
@@ -359,8 +368,10 @@ class FamilyAppPanel extends HTMLElement {
     for (const k of ["hass", "narrow", "panel"]) {
       if (Object.prototype.hasOwnProperty.call(this, k)) { const v = this[k]; delete this[k]; this[k] = v; }
     }
+    FA_INST.add(this);
     this._queue();
   }
+  disconnectedCallback() { FA_INST.delete(this); }
 
   _queue() {
     if (this._dragging || this._formOpen) { this._dirty = true; return; }
@@ -470,7 +481,7 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; if (this._page === "assistent") this._loadAssist(true); this._queue(); }
     else if (act === "day") this._goDay(Number(el.dataset.d));
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
-    else if (act === "upl") { const f = this.shadowRoot.querySelector("#upl-" + el.dataset.k); if (f) f.click(); }
+    else if (act === "upl") this._pickFiles(el.dataset.k);
     else if (act === "vtake") this._takeProposal(el.dataset.uid);
     else if (act === "vdrop") this._dropProposal(el.dataset.uid);
     else if (act === "vedit") this._editProposal(el.dataset.uid);
@@ -774,13 +785,24 @@ class FamilyAppPanel extends HTMLElement {
     } catch (_) { return file; }
   }
 
+  _pickFiles(kind) {
+    faSaveNav("assistent", null);
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = kind === "foto" ? "image/*" : "image/*,application/pdf";
+    if (kind === "foto") inp.setAttribute("capture", "environment"); else inp.multiple = true;
+    inp.style.cssText = "position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0;";
+    document.body.appendChild(inp);
+    inp.addEventListener("change", () => { this._uploadFiles(inp).finally(() => inp.remove()); }, { once: true });
+    inp.click();
+  }
   async _uploadFiles(input) {
     const files = Array.from(input.files || []);
     input.value = "";
     if (!files.length) return;
-    this._uplMsg = `Lade ${files.length === 1 ? "1 Datei" : files.length + " Dateien"} hoch …`;
-    this._uplErr = null;
-    this._queue();
+    FA_UPL.msg = `Lade ${files.length === 1 ? "1 Datei" : files.length + " Dateien"} hoch …`;
+    FA_UPL.err = null;
+    faAll((el) => el._queue()); this._queue();
     try {
       const base = await this._ingressUrl();
       for (const f0 of files) {
@@ -791,15 +813,15 @@ class FamilyAppPanel extends HTMLElement {
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.ok) throw new Error(j.fehler || "Hochladen fehlgeschlagen (" + r.status + ")");
       }
-      this._uplMsg = "Hochgeladen. Der Assistent liest das jetzt, die Vorschläge erscheinen in etwa einer Minute.";
-      setTimeout(() => this._loadAssist(true), 25000);
-      setTimeout(() => this._loadAssist(true), 60000);
+      FA_UPL.msg = "Hochgeladen. Der Assistent liest das jetzt, die Vorschläge erscheinen in etwa einer Minute.";
+      setTimeout(() => faAll((el) => el._loadAssist(true)), 25000);
+      setTimeout(() => faAll((el) => el._loadAssist(true)), 60000);
     } catch (err) {
       console.error("Family App: Upload fehlgeschlagen", err);
-      this._uplMsg = null;
-      this._uplErr = String(err.message || err);
+      FA_UPL.msg = null;
+      FA_UPL.err = String(err.message || err);
     }
-    this._queue();
+    faAll((el) => el._queue()); this._queue();
   }
 
   _personCal(name) {
@@ -859,7 +881,7 @@ class FamilyAppPanel extends HTMLElement {
         delete this._loadedDays[this._dayKey(0)];
       }
       if (v.uid) await this._hass.callService("todo", "remove_item", { entity_id: c.proposals, item: v.uid });
-      this._uplMsg = `Übernommen: ${v.titel}`;
+      FA_UPL.msg = `Übernommen: ${v.titel}`;
       await this._loadAssist(true);
     } catch (err) {
       console.error("Family App: Übernehmen fehlgeschlagen", err);
@@ -973,11 +995,9 @@ class FamilyAppPanel extends HTMLElement {
       <div class="uplrow">
         <button class="uplbtn" data-act="upl" data-k="foto">📷 Foto</button>
         <button class="uplbtn" data-act="upl" data-k="datei">📄 Datei / PDF</button>
-        <input id="upl-foto" type="file" accept="image/*" capture="environment" hidden>
-        <input id="upl-datei" type="file" accept="image/*,application/pdf" multiple hidden>
       </div>
-      ${this._uplMsg ? `<div class="info">${esc(this._uplMsg)}</div>` : ""}
-      ${this._uplErr ? `<div class="err">${esc(this._uplErr)}</div>` : ""}
+      ${FA_UPL.msg ? `<div class="info">${esc(FA_UPL.msg)}</div>` : ""}
+      ${FA_UPL.err ? `<div class="err">${esc(FA_UPL.err)}</div>` : ""}
       <div class="cols">
         <section><h2>Vorschläge prüfen${props.length ? " · " + props.length : ""}</h2><div class="vlist">${cards}</div></section>
         <section><h2>Aufgaben</h2><div class="list">${taskRows}</div></section>
@@ -1866,7 +1886,13 @@ class FamilyAppPanel extends HTMLElement {
 
   _render() {
     if (!this._hass) return;
-    if (!this._page) this._page = this._cfg().start_page || "heute";
+    if (!this._page) {
+      const nav = faLoadNav();
+      this._page = (nav && nav.page) || this._cfg().start_page || "heute";
+      if (nav && nav.module) this._module = nav.module;
+      if (this._page === "assistent") this._loadAssist(true);
+    }
+    faSaveNav(this._page, this._module || null);
     if (!this._refresh) this._refresh = setInterval(() => {
       if (this._page === "heute") this._loadEvents(true);
       if (this._page === "woche") this._loadWeek(true);

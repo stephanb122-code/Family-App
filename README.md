@@ -51,6 +51,10 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Ampeln für KI-Assistent (Dienst, Postfach, Claude, Kostenschätzung), Verbindungen, Backups, Handys/Push/GPS, Automationen, Batterien, Updates
 - Optional unter `system:` anpassbar: `cost_per_document`, `battery_exclude` (Regex), `ki_entity`, Backup-Sensoren
 
+**0.9.1 – Hochladen auf Android repariert**
+- Die Dateiauswahl liegt jetzt außerhalb der Karte und geht beim Neuzeichnen nicht mehr verloren
+- Die App merkt sich die zuletzt offene Seite (15 Minuten), damit sie nach Kamera oder Dateiauswahl nicht auf die Startseite springt
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
