@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.1.1";
+const VERSION = "0.2.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -121,6 +121,37 @@ const BASE_CSS = `
   .info { margin-top:12px; background:var(--fa-info); border-radius:12px; padding:10px 14px; font-size:13px; color:var(--fa-mute); }
   .empty { color:var(--fa-mute); font-size:14px; padding:14px; }
   .ver { color:var(--fa-mute); font-size:11px; margin-top:28px; opacity:.7; }
+  .tile.more { background:transparent; border:1.5px dashed var(--fa-line); }
+  .tile.more .n { color:var(--fa-accent); }
+  .tile { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action:manipulation; }
+
+  /* Fenster für Helligkeit und einzelne Lampen */
+  .scrim { position:fixed; inset:0; z-index:20; background:rgba(10,15,22,.42); display:flex; align-items:center; justify-content:center; }
+  .narrow .scrim { align-items:flex-end; }
+  .sheet { background:var(--fa-bg); width:min(560px, 100%); max-height:86vh; overflow:auto; border-radius:20px;
+    padding:18px 18px calc(18px + env(safe-area-inset-bottom)); box-shadow:0 12px 40px rgba(0,0,0,.25); }
+  .narrow .sheet { border-radius:20px 20px 0 0; }
+  .md .sheet { border-radius:28px; }
+  .narrow .md .sheet { border-radius:28px 28px 0 0; }
+  .sheet-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .sheet-head h3 { margin:0; font-size:20px; font-weight:700; }
+  .close { border:0; background:var(--fa-btn); border-radius:16px; padding:7px 14px; font-size:14px; font-weight:600; }
+  .ios .close { background:none; color:var(--fa-accent); font-size:16px; padding:4px 0; }
+  .group { font-size:13px; font-weight:600; color:var(--fa-mute); margin:16px 2px 6px; }
+  .ios .group { text-transform:uppercase; letter-spacing:.04em; font-size:12px; }
+  .row.lamp { display:flex; flex-direction:column; align-items:stretch; gap:8px; }
+  .lamp-top { display:flex; align-items:center; gap:10px; }
+  .lamp-top .t { flex:1; min-width:0; }
+  .sw { width:52px; height:32px; border-radius:16px; border:0; background:var(--fa-btn); position:relative; flex:none; transition:background .15s; }
+  .sw::after { content:""; position:absolute; top:4px; left:4px; width:24px; height:24px; border-radius:50%; background:#fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.25); transition:left .15s; }
+  .sw.on { background:var(--fa-accent); }
+  .sw.on::after { left:24px; }
+  .slider { display:flex; align-items:center; gap:10px; }
+  .slider input { flex:1; accent-color:var(--fa-accent); height:28px; }
+  .slider .pct { width:44px; text-align:right; font-size:13px; color:var(--fa-mute); font-variant-numeric:tabular-nums; }
+  .roomdim { background:var(--fa-card); border-radius:14px; padding:12px 14px; }
+  .roomdim .n { font-size:14px; font-weight:600; margin-bottom:4px; }
 `;
 
 /* ---------- kleine Helfer ---------- */
@@ -163,7 +194,21 @@ class FamilyAppPanel extends HTMLElement {
     this._style = isApple() ? "ios" : "md";
     this._mq = window.matchMedia("(max-width: 760px)");
     this._mq.addEventListener ? this._mq.addEventListener("change", () => this._queue()) : this._mq.addListener(() => this._queue());
-    this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
+    this._sheet = null;       // offenes Fenster: {kind:"room", area} oder {kind:"all"}
+    this._dragging = false;   // während ein Regler gezogen wird, nicht neu zeichnen
+    this._dirty = false;
+    const root = this.shadowRoot;
+    root.addEventListener("click", (e) => this._onClick(e));
+    root.addEventListener("pointerdown", (e) => this._onDown(e));
+    root.addEventListener("pointerup", () => this._cancelHold());
+    root.addEventListener("pointercancel", () => this._cancelHold());
+    root.addEventListener("pointermove", (e) => {
+      if (this._downAt && Math.hypot(e.clientX - this._downAt[0], e.clientY - this._downAt[1]) > 10) this._cancelHold();
+    });
+    root.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-act=room]")) e.preventDefault(); });
+    root.addEventListener("input", (e) => this._onInput(e));
+    root.addEventListener("change", (e) => this._onChange(e));
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this._sheet) { this._sheet = null; this._queue(); } });
   }
 
   set hass(hass) { this._hass = hass; this._queue(); }
@@ -180,6 +225,7 @@ class FamilyAppPanel extends HTMLElement {
   }
 
   _queue() {
+    if (this._dragging) { this._dirty = true; return; }
     if (this._raf) return;
     this._raf = requestAnimationFrame(() => { this._raf = 0; this._render(); });
   }
@@ -272,10 +318,126 @@ class FamilyAppPanel extends HTMLElement {
     const el = e.target.closest("[data-act]");
     if (!el || !this._hass) return;
     const act = el.dataset.act;
-    if (act === "room") this._toggleRoom(el.dataset.area);
+    if (act === "room") {
+      if (this._held) { this._held = false; return; }   // langes Drücken war schon
+      this._toggleRoom(el.dataset.area);
+    }
+    else if (act === "all") { this._sheet = { kind: "all" }; this._queue(); }
+    else if (act === "close") { this._sheet = null; this._queue(); }
+    else if (act === "scrim") { if (e.target === el) { this._sheet = null; this._queue(); } }
+    else if (act === "lamp") this._toggleLamp(el.dataset.id);
     else if (act === "temp") this._stepTemp(el.dataset.id, Number(el.dataset.dir));
     else if (act === "alloff") this._allOff();
     else if (act === "nav") { this._page = el.dataset.page; this._queue(); }
+  }
+
+  _onDown(e) {
+    const el = e.target.closest("[data-act=room]");
+    if (!el) return;
+    this._held = false;
+    this._cancelHold();
+    this._downAt = [e.clientX, e.clientY];
+    const area = el.dataset.area;
+    this._holdTimer = setTimeout(() => {
+      this._held = true;
+      this._sheet = { kind: "room", area };
+      if (navigator.vibrate) { try { navigator.vibrate(15); } catch (_) {} }
+      this._queue();
+    }, 500);
+  }
+
+  _cancelHold() { clearTimeout(this._holdTimer); this._downAt = null; }
+
+  _onInput(e) {
+    const r = e.target.closest("input[type=range]");
+    if (!r) return;
+    this._dragging = true;
+    const out = r.parentElement.querySelector(".pct");
+    if (out) out.textContent = r.value + " %";
+  }
+
+  async _onChange(e) {
+    const r = e.target.closest("input[type=range]");
+    if (!r) return;
+    const pct = Number(r.value);
+    const ids = r.dataset.ids.split(",");
+    this._dragging = false;
+    // gewählten Wert kurz festhalten, bis HA den neuen Zustand meldet
+    this._pendingBri = this._pendingBri || {};
+    this._pendingBri[r.dataset.ids] = pct;
+    setTimeout(() => { delete this._pendingBri[r.dataset.ids]; this._queue(); }, 2500);
+    try {
+      if (pct <= 0) await this._hass.callService("light", "turn_off", { entity_id: ids });
+      else await this._hass.callService("light", "turn_on", { entity_id: ids, brightness_pct: pct });
+    } catch (err) {
+      console.error("Family App: Helligkeit setzen fehlgeschlagen", err);
+    }
+    if (this._dirty) { this._dirty = false; }
+    this._queue();
+  }
+
+  async _toggleLamp(id) {
+    const st = this._hass.states[id];
+    if (!st) return;
+    try { await this._hass.callService("light", st.state === "on" ? "turn_off" : "turn_on", { entity_id: id }); }
+    catch (err) { console.error("Family App: Lampe schalten fehlgeschlagen", err); }
+  }
+
+  _dimmable(id) {
+    const modes = (this._hass.states[id].attributes.supported_color_modes) || [];
+    return modes.length > 0 && !(modes.length === 1 && modes[0] === "onoff");
+  }
+
+  _lampName(id, roomName) {
+    const st = this._hass.states[id];
+    let n = st.attributes.friendly_name || id;
+    if (roomName && n.toLowerCase().startsWith(roomName.toLowerCase() + " ")) n = n.slice(roomName.length + 1);
+    return n;
+  }
+
+  _pctOf(id) {
+    const st = this._hass.states[id];
+    if (st.state !== "on") return 0;
+    const b = st.attributes.brightness;
+    return typeof b === "number" ? Math.max(1, Math.round((b / 255) * 100)) : 100;
+  }
+
+  _lampRows(ids, roomName) {
+    return ids.map((id) => {
+      const on = this._hass.states[id].state === "on";
+      const pend = this._pendingBri && this._pendingBri[id];
+      const pct = pend != null ? pend : this._pctOf(id);
+      return `<div class="row lamp">
+        <div class="lamp-top">
+          <div class="t"><div class="n">${esc(this._lampName(id, roomName))}</div><div class="s">${on ? "An" : "Aus"}</div></div>
+          <button class="sw ${on ? "on" : ""}" data-act="lamp" data-id="${esc(id)}" role="switch" aria-checked="${on}" aria-label="${esc(this._lampName(id, roomName))}"></button>
+        </div>
+        ${this._dimmable(id) ? `<div class="slider"><input type="range" min="0" max="100" step="1" value="${pct}" data-ids="${esc(id)}" aria-label="Helligkeit"><span class="pct">${pct} %</span></div>` : ""}
+      </div>`;
+    }).join("");
+  }
+
+  _sheetHtml() {
+    if (!this._sheet) return "";
+    const rooms = this._lightRooms();
+    let title, body;
+    if (this._sheet.kind === "room") {
+      const r = rooms.find((x) => x.area === this._sheet.area);
+      if (!r) { this._sheet = null; return ""; }
+      title = r.name;
+      const dimIds = r.ids.filter((id) => this._dimmable(id));
+      const pend = this._pendingBri && this._pendingBri[dimIds.join(",")];
+      const avg = pend != null ? pend : r.on ? (r.pct != null ? r.pct : 100) : 0;
+      body = (dimIds.length ? `<div class="roomdim"><div class="n">Ganzer Raum</div>
+          <div class="slider"><input type="range" min="0" max="100" step="1" value="${avg}" data-ids="${esc(dimIds.join(","))}" aria-label="Helligkeit ganzer Raum"><span class="pct">${avg} %</span></div></div>` : "")
+        + `<div class="group">Lampen</div><div class="list">${this._lampRows(r.ids, r.name)}</div>`;
+    } else {
+      title = "Einzelne Lampen";
+      body = rooms.map((r) => `<div class="group">${esc(r.name)}</div><div class="list">${this._lampRows(r.ids, r.name)}</div>`).join("");
+    }
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="sheet-head"><h3>${esc(title)}</h3><button class="close" data-act="close">Fertig</button></div>
+      ${body}</div></div>`;
   }
 
   async _toggleRoom(area) {
@@ -345,7 +507,7 @@ class FamilyAppPanel extends HTMLElement {
           const state = r.on ? `An${r.pct != null ? " · " + r.pct + " %" : ""}${r.ids.length > 1 && r.on < r.ids.length ? " · " + r.on + " von " + r.ids.length : ""}` : "Aus";
           return `<button class="tile ${r.on ? "on" : ""} ${this._busy[r.area] ? "busy" : ""}" data-act="room" data-area="${esc(r.area)}"
             aria-pressed="${r.on ? "true" : "false"}"><span class="n">${esc(r.name)}</span><span class="s">${state}</span></button>`;
-        }).join("")
+        }).join("") + `<button class="tile more" data-act="all"><span class="n">Einzelne Lampen</span><span class="s">${rooms.reduce((a, r) => a + r.ids.length, 0)} Lampen anzeigen</span></button>`
       : `<div class="empty">Keine Lampen gefunden.</div>`;
 
     const rows = climates.length
@@ -368,7 +530,7 @@ class FamilyAppPanel extends HTMLElement {
       </header>
       <div class="cols">
         <section><h2>Licht</h2><div class="tiles">${tiles}</div>
-          <div class="hint">Tippen: ganzer Raum an/aus</div></section>
+          <div class="hint">Kurz tippen: an/aus · lange drücken: Helligkeit und einzelne Lampen</div></section>
         <section><h2>Heizung</h2><div class="list">${rows}</div>
           ${anyHome ? "" : '<div class="info">Niemand zu Hause.</div>'}</section>
       </div>
@@ -378,14 +540,18 @@ class FamilyAppPanel extends HTMLElement {
   _render() {
     if (!this._hass) return;
     const narrow = this._isNarrow();
+    const oldSheet = this.shadowRoot.querySelector(".sheet");
+    const sheetScroll = oldSheet ? oldSheet.scrollTop : null;
     this.shadowRoot.innerHTML = `
       <style>${THEME_CSS}${BASE_CSS}</style>
       <div class="${narrow ? "narrow" : "wide"}">
         <div class="app ${this._style}">
           ${this._nav()}
           <main>${this._zuhause()}</main>
+          ${this._sheetHtml()}
         </div>
       </div>`;
+    if (sheetScroll != null) { const sh = this.shadowRoot.querySelector(".sheet"); if (sh) sh.scrollTop = sheetScroll; }
   }
 }
 

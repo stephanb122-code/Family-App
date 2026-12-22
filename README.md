@@ -11,6 +11,8 @@ kommen zur Laufzeit aus Home Assistant.
 
 **0.1.1 – Seite „Zuhause“** (auch als Karte `custom:family-app-card` für ein Panel-Dashboard)
 - Licht je Raum (nach den Bereichen in HA), Tippen schaltet den ganzen Raum
+- Lange drücken: Helligkeit für den ganzen Raum und jede Lampe einzeln (ab 0.2.0)
+- Kachel „Einzelne Lampen“: alle Lampen nach Räumen (ab 0.2.0)
 - Heizung je Raum mit + / −
 - „Alles aus“ für alle Lampen
 - Wer ist zu Hause, Außentemperatur
