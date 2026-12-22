@@ -1,0 +1,394 @@
+/*
+ * Family App – eigene Oberfläche für Home Assistant (Panel)
+ * Version 0.1.0 – Seite „Zuhause“ (Licht je Raum, Heizung, Alles aus)
+ *
+ * Bewusst ohne Build-Schritt und ohne Bibliotheken: läuft so, wie es ist,
+ * auch in Safari 17 (iPad 6). Enthält keine persönlichen Daten – alle Namen,
+ * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
+ */
+
+const VERSION = "0.1.0";
+
+/* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
+const THEME_CSS = `
+  :host {
+    --fa-bg: #f3f5f8;
+    --fa-card: #ffffff;
+    --fa-ink: #16202c;
+    --fa-mute: #56616f;
+    --fa-line: #e6eaf0;
+    --fa-accent: #34558b;
+    --fa-accent-soft: #d9e3f3;
+    --fa-on: #f1e7d3;
+    --fa-on-ink: #7a5a22;
+    --fa-btn: #e9edf3;
+    --fa-info: #e5ecf6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :host {
+      --fa-bg: #0f141b;
+      --fa-card: #18202b;
+      --fa-ink: #e8edf3;
+      --fa-mute: #9aa6b4;
+      --fa-line: #253040;
+      --fa-accent: #93b4ec;
+      --fa-accent-soft: #24344d;
+      --fa-on: #3a3324;
+      --fa-on-ink: #e6cf9f;
+      --fa-btn: #232d3a;
+      --fa-info: #1c2736;
+    }
+  }
+`;
+
+const BASE_CSS = `
+  :host { display:block; min-height:100vh; background:var(--fa-bg); color:var(--fa-ink);
+    -webkit-tap-highlight-color: transparent; }
+  * { box-sizing:border-box; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .app { display:flex; min-height:100vh; }
+  .ios { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; }
+  .md  { font-family: Roboto, "Google Sans", "Segoe UI", sans-serif; }
+
+  /* Navigation */
+  .nav { flex:none; display:flex; }
+  .nav button { border:0; background:none; display:flex; align-items:center; color:var(--fa-mute); }
+  .nav button[aria-current="page"] { color:var(--fa-accent); font-weight:600; }
+  .nav button[disabled] { opacity:.45; cursor:default; }
+  .nav svg { width:22px; height:22px; flex:none; }
+
+  .wide .nav.md-rail { flex-direction:column; width:84px; padding:16px 0; gap:6px; align-items:center; background:var(--fa-card); }
+  .wide .nav.md-rail button { flex-direction:column; gap:4px; font-size:12px; padding:4px 0; width:72px; }
+  .wide .nav.md-rail button .pill { padding:4px 16px; border-radius:16px; display:flex; }
+  .wide .nav.md-rail button[aria-current="page"] .pill { background:var(--fa-accent-soft); }
+
+  .wide .nav.ios-side { flex-direction:column; width:240px; padding:24px 14px; gap:2px; background:var(--fa-card); border-right:1px solid var(--fa-line); }
+  .wide .nav.ios-side .title { font-size:22px; font-weight:700; padding:0 10px 14px; }
+  .wide .nav.ios-side button { gap:12px; font-size:16px; padding:9px 10px; border-radius:10px; text-align:left; }
+  .wide .nav.ios-side button[aria-current="page"] { background:var(--fa-accent); color:#fff; }
+  @media (prefers-color-scheme: dark) { .wide .nav.ios-side button[aria-current="page"] { color:#0f141b; } }
+
+  .narrow .app { flex-direction:column; }
+  .narrow .nav { position:fixed; left:0; right:0; bottom:0; z-index:5; justify-content:space-around;
+    background:var(--fa-card); border-top:1px solid var(--fa-line);
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  .narrow .nav .title { display:none; }
+  .narrow .nav button { flex-direction:column; gap:3px; font-size:11px; padding:4px 6px; min-width:56px; }
+  .narrow .md .nav button .pill { padding:3px 16px; border-radius:16px; display:flex; }
+  .narrow .md .nav button[aria-current="page"] .pill { background:var(--fa-accent-soft); }
+
+  /* Inhalt */
+  main { flex:1; min-width:0; padding:24px 28px 40px; }
+  .narrow main { padding:18px 16px 96px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+  h1 { margin:0; font-size:30px; font-weight:700; letter-spacing:-.01em; }
+  .md h1 { font-weight:500; }
+  .sub { color:var(--fa-mute); font-size:14px; margin-top:2px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .chip { background:var(--fa-card); border-radius:16px; padding:6px 12px; font-size:13px; }
+  .chip.away { color:var(--fa-mute); }
+  .alloff { border:0; border-radius:16px; padding:7px 14px; font-size:13px; font-weight:600;
+    background:var(--fa-ink); color:var(--fa-bg); }
+  .ios .alloff { background:var(--fa-card); color:#c0392b; }
+
+  .cols { display:grid; grid-template-columns: minmax(0,1.55fr) minmax(0,1fr); gap:24px; align-items:start; }
+  .narrow .cols { grid-template-columns: minmax(0,1fr); }
+  h2 { margin:0 0 10px; font-size:17px; font-weight:600; display:flex; justify-content:space-between; align-items:baseline; }
+  .ios h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--fa-mute); font-weight:600; }
+
+  .tiles { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
+  .narrow .tiles { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .tile { border:0; text-align:left; background:var(--fa-card); border-radius:14px; padding:14px 16px;
+    min-height:72px; display:flex; flex-direction:column; justify-content:center; gap:3px; transition:background .15s; }
+  .md .tile { border-radius:16px; }
+  .tile.on { background:var(--fa-on); }
+  .tile .n { font-size:15px; font-weight:600; }
+  .tile .s { font-size:13px; color:var(--fa-mute); }
+  .tile.on .s { color:var(--fa-on-ink); }
+  .tile.busy { opacity:.6; }
+  .hint { color:var(--fa-mute); font-size:12px; margin-top:10px; }
+
+  .list { background:var(--fa-card); border-radius:14px; overflow:hidden; }
+  .row { display:flex; align-items:center; gap:10px; padding:12px 14px; border-top:1px solid var(--fa-line); }
+  .row:first-child { border-top:0; }
+  .row .t { flex:1; min-width:0; }
+  .row .n { font-size:15px; font-weight:600; }
+  .row .s { font-size:12px; color:var(--fa-mute); }
+  .step { width:40px; height:40px; border-radius:50%; border:0; background:var(--fa-btn); font-size:20px; line-height:1;
+    display:flex; align-items:center; justify-content:center; }
+  .ios .step { color:var(--fa-accent); }
+  .val { width:62px; text-align:center; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .info { margin-top:12px; background:var(--fa-info); border-radius:12px; padding:10px 14px; font-size:13px; color:var(--fa-mute); }
+  .empty { color:var(--fa-mute); font-size:14px; padding:14px; }
+  .ver { color:var(--fa-mute); font-size:11px; margin-top:28px; opacity:.7; }
+`;
+
+/* ---------- kleine Helfer ---------- */
+const ICONS = {
+  heute: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  woche: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  zuhause: '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>',
+  assistent: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  mehr: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+};
+const icon = (k) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
+
+const esc = (s) =>
+  String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const fmtTemp = (v) => (v == null || isNaN(v) ? "–" : Number(v).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+
+const WEATHER_DE = {
+  "clear-night": "klar", cloudy: "bewölkt", exceptional: "Unwetter", fog: "Nebel", hail: "Hagel",
+  lightning: "Gewitter", "lightning-rainy": "Gewitter", partlycloudy: "teils bewölkt", pouring: "Starkregen",
+  rainy: "Regen", snowy: "Schnee", "snowy-rainy": "Schneeregen", sunny: "sonnig", windy: "windig", "windy-variant": "windig",
+};
+
+function isApple() {
+  const ua = navigator.userAgent || "";
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+/* ---------- das Panel ---------- */
+class FamilyAppPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._page = "zuhause";
+    this._pendingTemp = {};   // entity_id -> Wunschwert, solange noch nicht gesendet
+    this._tempTimers = {};
+    this._busy = {};          // area_id -> true, solange ein Schaltbefehl läuft
+    this._raf = 0;
+    this._style = isApple() ? "ios" : "md";
+    this._mq = window.matchMedia("(max-width: 760px)");
+    this._mq.addEventListener ? this._mq.addEventListener("change", () => this._queue()) : this._mq.addListener(() => this._queue());
+    this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
+  }
+
+  set hass(hass) { this._hass = hass; this._queue(); }
+  get hass() { return this._hass; }
+  set narrow(v) { this._narrow = v; this._queue(); }
+  set panel(p) { this._panel = p; }
+
+  connectedCallback() {
+    // Werte übernehmen, die gesetzt wurden, bevor das Element registriert war
+    for (const k of ["hass", "narrow", "panel"]) {
+      if (Object.prototype.hasOwnProperty.call(this, k)) { const v = this[k]; delete this[k]; this[k] = v; }
+    }
+    this._queue();
+  }
+
+  _queue() {
+    if (this._raf) return;
+    this._raf = requestAnimationFrame(() => { this._raf = 0; this._render(); });
+  }
+
+  /* --- Daten aus HA zusammenstellen --- */
+  _areaOf(entityId) {
+    const h = this._hass;
+    const reg = h.entities && h.entities[entityId];
+    if (!reg) return null;
+    if (reg.area_id) return reg.area_id;
+    const dev = reg.device_id && h.devices && h.devices[reg.device_id];
+    return dev ? dev.area_id || null : null;
+  }
+
+  _visible(entityId) {
+    const reg = this._hass.entities && this._hass.entities[entityId];
+    if (!reg) return true;
+    return !reg.hidden && !reg.entity_category;
+  }
+
+  _byDomain(domain) {
+    return Object.keys(this._hass.states).filter(
+      (id) => id.startsWith(domain + ".") && this._visible(id) && this._hass.states[id].state !== "unavailable"
+    );
+  }
+
+  _areaName(areaId) {
+    const a = this._hass.areas && this._hass.areas[areaId];
+    return a ? a.name : "Ohne Raum";
+  }
+
+  _lightRooms() {
+    const rooms = {};
+    for (const id of this._byDomain("light")) {
+      // Hue-Raumgruppen (Lampengruppen) nicht doppelt zählen
+      const st = this._hass.states[id];
+      if (st.attributes && (Array.isArray(st.attributes.entity_id) || st.attributes.is_hue_group)) continue;
+      const area = this._areaOf(id) || "_none";
+      (rooms[area] = rooms[area] || []).push(id);
+    }
+    return Object.keys(rooms)
+      .map((area) => {
+        const ids = rooms[area];
+        const on = ids.filter((id) => this._hass.states[id].state === "on");
+        const bri = on.map((id) => this._hass.states[id].attributes.brightness).filter((b) => typeof b === "number");
+        const pct = bri.length ? Math.round((bri.reduce((a, b) => a + b, 0) / bri.length / 255) * 100) : null;
+        return { area, name: area === "_none" ? "Ohne Raum" : this._areaName(area), ids, on: on.length, pct };
+      })
+      .sort((a, b) => (a.area === "_none") - (b.area === "_none") || a.name.localeCompare(b.name, "de"));
+  }
+
+  _climates() {
+    return this._byDomain("climate")
+      .map((id) => {
+        const st = this._hass.states[id];
+        const area = this._areaOf(id);
+        return {
+          id,
+          name: area ? this._areaName(area) : st.attributes.friendly_name || id,
+          cur: st.attributes.current_temperature,
+          target: this._pendingTemp[id] != null ? this._pendingTemp[id] : st.attributes.temperature,
+          step: st.attributes.target_temp_step || 0.5,
+          min: st.attributes.min_temp != null ? st.attributes.min_temp : 5,
+          max: st.attributes.max_temp != null ? st.attributes.max_temp : 30,
+          off: st.state === "off",
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "de"));
+  }
+
+  _weather() {
+    const id = this._byDomain("weather")[0];
+    if (!id) return "";
+    const st = this._hass.states[id];
+    const t = st.attributes.temperature;
+    const unit = st.attributes.temperature_unit || "°C";
+    const cond = WEATHER_DE[st.state] || st.state;
+    return `Außen ${t != null ? Math.round(t) + " " + unit : ""} · ${cond}`;
+  }
+
+  _people() {
+    return this._byDomain("person").map((id) => {
+      const st = this._hass.states[id];
+      return { name: (st.attributes.friendly_name || id).split(" ")[0], home: st.state === "home" };
+    });
+  }
+
+  /* --- Bedienung --- */
+  _onClick(e) {
+    const el = e.target.closest("[data-act]");
+    if (!el || !this._hass) return;
+    const act = el.dataset.act;
+    if (act === "room") this._toggleRoom(el.dataset.area);
+    else if (act === "temp") this._stepTemp(el.dataset.id, Number(el.dataset.dir));
+    else if (act === "alloff") this._allOff();
+    else if (act === "nav") { this._page = el.dataset.page; this._queue(); }
+  }
+
+  async _toggleRoom(area) {
+    const room = this._lightRooms().find((r) => r.area === area);
+    if (!room || this._busy[area]) return;
+    this._busy[area] = true; this._queue();
+    try {
+      await this._hass.callService("light", room.on ? "turn_off" : "turn_on", { entity_id: room.ids });
+    } catch (err) {
+      console.error("Family App: Licht schalten fehlgeschlagen", err);
+    } finally {
+      this._busy[area] = false; this._queue();
+    }
+  }
+
+  async _allOff() {
+    const ids = this._byDomain("light").filter((id) => this._hass.states[id].state === "on");
+    if (!ids.length) return;
+    try { await this._hass.callService("light", "turn_off", { entity_id: ids }); }
+    catch (err) { console.error("Family App: Alles aus fehlgeschlagen", err); }
+  }
+
+  _stepTemp(id, dir) {
+    const c = this._climates().find((x) => x.id === id);
+    if (!c || c.target == null) return;
+    const next = Math.min(c.max, Math.max(c.min, Math.round((c.target + dir * c.step) * 10) / 10));
+    this._pendingTemp[id] = next;
+    this._queue();
+    clearTimeout(this._tempTimers[id]);
+    // kurz warten, damit mehrfaches Tippen nur einen Befehl schickt
+    this._tempTimers[id] = setTimeout(async () => {
+      try { await this._hass.callService("climate", "set_temperature", { entity_id: id, temperature: next }); }
+      catch (err) { console.error("Family App: Temperatur setzen fehlgeschlagen", err); }
+      finally { delete this._pendingTemp[id]; this._queue(); }
+    }, 700);
+  }
+
+  /* --- Darstellung --- */
+  _nav() {
+    const items = [
+      ["heute", "Heute", false], ["woche", "Woche", false], ["zuhause", "Zuhause", true],
+      ["assistent", "Assistent", false], ["mehr", "Mehr", false],
+    ];
+    const wide = !this._isNarrow();
+    const cls = this._style === "ios" ? "ios-side" : "md-rail";
+    return `<nav class="nav ${cls}" aria-label="Seiten">
+      ${this._style === "ios" ? '<div class="title">Familie</div>' : ""}
+      ${items.map(([k, label, ready]) => `
+        <button data-act="nav" data-page="${k}" ${k === this._page ? 'aria-current="page"' : ""} ${ready ? "" : "disabled"}
+          title="${ready ? "" : "kommt bald"}">
+          ${this._style === "md" || !wide ? `<span class="pill">${icon(k)}</span>` : icon(k)}
+          <span>${label}</span>
+        </button>`).join("")}
+    </nav>`;
+  }
+
+  _isNarrow() { return this._mq.matches; }
+
+  _zuhause() {
+    const rooms = this._lightRooms();
+    const climates = this._climates();
+    const people = this._people();
+    const anyHome = people.some((p) => p.home);
+
+    const tiles = rooms.length
+      ? rooms.map((r) => {
+          const state = r.on ? `An${r.pct != null ? " · " + r.pct + " %" : ""}${r.ids.length > 1 && r.on < r.ids.length ? " · " + r.on + " von " + r.ids.length : ""}` : "Aus";
+          return `<button class="tile ${r.on ? "on" : ""} ${this._busy[r.area] ? "busy" : ""}" data-act="room" data-area="${esc(r.area)}"
+            aria-pressed="${r.on ? "true" : "false"}"><span class="n">${esc(r.name)}</span><span class="s">${state}</span></button>`;
+        }).join("")
+      : `<div class="empty">Keine Lampen gefunden.</div>`;
+
+    const rows = climates.length
+      ? climates.map((c) => `
+          <div class="row">
+            <div class="t"><div class="n">${esc(c.name)}</div><div class="s">ist ${fmtTemp(c.cur)} °C${c.off ? " · aus" : ""}</div></div>
+            <button class="step" data-act="temp" data-id="${esc(c.id)}" data-dir="-1" aria-label="${esc(c.name)} kälter">−</button>
+            <div class="val">${fmtTemp(c.target)}°</div>
+            <button class="step" data-act="temp" data-id="${esc(c.id)}" data-dir="1" aria-label="${esc(c.name)} wärmer">+</button>
+          </div>`).join("")
+      : `<div class="empty">Keine Heizungen gefunden.</div>`;
+
+    return `
+      <header>
+        <div><h1>Zuhause</h1><div class="sub">${esc(this._weather())}</div></div>
+        <div class="chips">
+          ${people.map((p) => `<span class="chip ${p.home ? "" : "away"}">${esc(p.name)} · ${p.home ? "zu Hause" : "unterwegs"}</span>`).join("")}
+          <button class="alloff" data-act="alloff">Alles aus</button>
+        </div>
+      </header>
+      <div class="cols">
+        <section><h2>Licht</h2><div class="tiles">${tiles}</div>
+          <div class="hint">Tippen: ganzer Raum an/aus</div></section>
+        <section><h2>Heizung</h2><div class="list">${rows}</div>
+          ${anyHome ? "" : '<div class="info">Niemand zu Hause.</div>'}</section>
+      </div>
+      <div class="ver">Family App ${VERSION}</div>`;
+  }
+
+  _render() {
+    if (!this._hass) return;
+    const narrow = this._isNarrow();
+    this.shadowRoot.innerHTML = `
+      <style>${THEME_CSS}${BASE_CSS}</style>
+      <div class="${narrow ? "narrow" : "wide"}">
+        <div class="app ${this._style}">
+          ${this._nav()}
+          <main>${this._zuhause()}</main>
+        </div>
+      </div>`;
+  }
+}
+
+if (!customElements.get("family-app-panel")) {
+  customElements.define("family-app-panel", FamilyAppPanel);
+}
