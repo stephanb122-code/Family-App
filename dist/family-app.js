@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -156,6 +156,7 @@ const BASE_CSS = `
   .wev b, .wev span { overflow-wrap:anywhere; hyphens:auto; -webkit-hyphens:auto; }
   @media (max-width: 1100px) { .wide .wgrid { grid-template-columns:minmax(0,1fr); } .wide .wgrid aside { order:-1; } .wide .todos { flex-direction:row; flex-wrap:wrap; } .wide .todo { flex:1 1 220px; } }
   .wev.holiday { background:transparent; border:1px dashed var(--fa-line); color:var(--fa-mute); font-weight:600; }
+  .pickbtn.none { --pc: var(--fa-mute); border-style:dashed; }
   .wfree { font-size:11px; color:var(--fa-mute); }
   .todos { display:flex; flex-direction:column; gap:10px; }
   .todo { background:var(--fa-card); border-radius:12px; padding:12px; }
@@ -415,6 +416,7 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } this._queue(); }
     else if (act === "day") this._goDay(Number(el.dataset.d));
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
+    else if (act === "nonanny") this._addNone(Number(el.dataset.off));
     else if (act === "addnanny") this._addNanny(Number(el.dataset.off), el.dataset.name);
     else if (act === "filter") { this._filter = el.dataset.f; this._queue(); }
   }
@@ -737,13 +739,14 @@ class FamilyAppPanel extends HTMLElement {
           items.push({ s: i2.t.s, html: `<div class="wev" style="--pc:${esc(c)}"><span>${i2.t.allDay ? "" : this._fmtTime(i2.t.s)}</span><b>${esc(i2.title)}</b></div>` });
         });
       });
+      if (col.none.length) items.push({ s: -1, html: `<div class="wev holiday">${esc(this._noneLabel())}</div>` });
       items.sort((a, b) => a.s - b.s);
       const wd = ((d.getDay() + 6) % 7) + 1;
       // Feiertage aus dem Feiertagskalender: dort wird keine Betreuung angemahnt
       const hol = this._cfg().holidays;
       const holiday = hol ? (this._events[hol] || []).find((ev) => this._onDay(this._evTimes(ev), d)) : null;
       if (holiday) items.unshift({ s: 0, html: `<div class="wev holiday">${esc(holiday.summary || "Feiertag")}</div>` });
-      const missing = !holiday && off >= 0 && needDays.includes(wd) && !col.nannies.length && !loading;   // vergangene Tage nicht mehr anmahnen
+      const missing = !holiday && !col.none.length && off >= 0 && needDays.includes(wd) && !col.nannies.length && !loading;   // vergangene Tage nicht mehr anmahnen
       if (missing) {
         open.push({ off, day: d.toLocaleDateString("de-DE", { weekday: "long" }) });
       }
@@ -760,7 +763,7 @@ class FamilyAppPanel extends HTMLElement {
     const canAdd = !!this._familyCal() && nannyNames.length;
     const openHtml = open.length
       ? open.map((o) => `<div class="todo"><div class="n">${esc(o.day)}: Betreuung fehlt</div>
-          ${canAdd ? `<div class="pick">${nannyNames.map((nm) => `<button class="pickbtn" style="--pc:${esc(this._nannyColor(nm))}" data-act="addnanny" data-off="${o.off}" data-name="${esc(nm)}">${esc(nm)}</button>`).join("")}</div>` : ""}</div>`).join("")
+          ${canAdd ? `<div class="pick">${nannyNames.map((nm) => `<button class="pickbtn" style="--pc:${esc(this._nannyColor(nm))}" data-act="addnanny" data-off="${o.off}" data-name="${esc(nm)}">${esc(nm)}</button>`).join("")}<button class="pickbtn none" data-act="nonanny" data-off="${o.off}">Keine</button></div>` : ""}</div>`).join("")
       : (loading ? "" : '<div class="todo ok"><div class="n">Alles geplant</div><div class="s">Jeder Tag hat eine Betreuung.</div></div>');
 
     return `
@@ -818,7 +821,8 @@ class FamilyAppPanel extends HTMLElement {
     const people = this._people();
     const nannyPrefix = ((this._cfg().nanny || {}).prefix || "Nanny").toLowerCase();
     const seen = new Set();
-    const byPerson = {}; const nannies = []; const all = [];
+    const noneLabel = this._noneLabel().toLowerCase();
+    const byPerson = {}; const nannies = []; const all = []; const none = [];
     // eigene Kalender zuerst, Familienkalender zuletzt
     const order = people.filter((p) => !p.family).concat(people.filter((p) => p.family));
     for (const p of order) {
@@ -832,6 +836,7 @@ class FamilyAppPanel extends HTMLElement {
         const title = String(ev.summary || "");
         const item = { ev, t, title, desc: ev.description || "", person: p };
         all.push(item);
+        if (title.toLowerCase().startsWith(noneLabel)) { none.push(item); continue; }
         if (title.toLowerCase().startsWith(nannyPrefix)) { nannies.push(item); continue; }
         // Familientermin, der mit einem Namen beginnt (z. B. „Mara Gesang“), dieser Person zuordnen
         let owner = p;
@@ -844,7 +849,28 @@ class FamilyAppPanel extends HTMLElement {
     }
     for (const k of Object.keys(byPerson)) byPerson[k].sort((a, b) => a.t.s - b.t.s);
     nannies.sort((a, b) => a.t.s - b.t.s);
-    return { byPerson, nannies, all };
+    return { byPerson, nannies, all, none };
+  }
+
+  _noneLabel() { return (this._cfg().nanny || {}).none_label || "Keine Nanny"; }
+
+  async _addNone(off) {
+    const cal = this._familyCal();
+    if (!cal || !this._hass.callWS) return;
+    const day = this._dayBounds(off), next = this._dayBounds(off + 1);
+    const label = day.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+    if (!window.confirm(`${label}: keine Nanny nötig? Das wird als ganztägiger Termin im Kalender eingetragen.`)) return;
+    const pad = (n) => String(n).padStart(2, "0");
+    const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    try {
+      await this._hass.callWS({ type: "calendar/event/create", entity_id: cal,
+        event: { summary: this._noneLabel(), dtstart: ymd(day), dtend: ymd(next) } });
+      delete this._loadedDays[this._dayKey(off)];
+      this._loadWeek(true);
+    } catch (err) {
+      console.error("Family App: Eintrag fehlgeschlagen", err);
+      window.alert("Der Termin konnte nicht eingetragen werden.");
+    }
   }
 
   _nannyName(title) {
@@ -902,7 +928,9 @@ class FamilyAppPanel extends HTMLElement {
         <div><div class="n">Betreuung: ${esc(nm ? "Nanny " + nm : i.title)} · ${this._fmtRange(i.t)}</div>${i.desc ? `<div class="s">${esc(i.desc)}</div>` : ""}</div></div>`;
     }).join("");
 
-    const hints = this._reminders(today, tomorrow, isToday).map((h) =>
+    const noneCard = today.none.length && !today.nannies.length
+      ? `<div class="hintcard"><div class="ic">—</div><div><div class="n">${off >= -1 && off <= 1 ? this._dayTitle(off) : "An diesem Tag"} keine Betreuung</div><div class="s">${esc(this._noneLabel())}</div></div></div>` : "";
+    const hints = noneCard + this._reminders(today, tomorrow, isToday).map((h) =>
       `<div class="hintcard"><div class="ic">${h.icon}</div><div><div class="n">${esc(h.title)}</div><div class="s">${esc(h.sub)}</div></div></div>`).join("");
 
     const shown = f === "alle" ? people : people.filter((p) => p.name === f);

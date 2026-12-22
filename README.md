@@ -32,7 +32,7 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 **0.5.0 – Seite „Woche“**
 - Sieben Tage auf einen Blick, Pfeile für Wochen; ab Samstag startet sie mit der nächsten Woche
 - Nannys farbig, „Nanny offen“ an Tagen ohne Betreuung (nicht an Feiertagen, nicht rückwirkend)
-- „Zu klären“: fehlende Betreuung mit einem Tipp eintragen (Nanny wählen → Termin im Familienkalender)
+- „Zu klären“: fehlende Betreuung mit einem Tipp eintragen (Nanny wählen → Termin im Familienkalender) oder „Keine“ (0.5.1)
 
 ## Einstellungen
 
@@ -50,6 +50,7 @@ nanny:
   colors: { Anna: "#5e4a9c" }
   days: [1, 2, 3, 4, 5]          # Wochentage mit Betreuung (1 = Montag)
   default_time: "13:00-18:00"    # Zeit beim Eintragen aus „Zu klären“
+  none_label: Keine Nanny        # ganztägiger Termin: an diesem Tag keine Betreuung nötig
 reminders:
   - { match: Putzfrau, text: Bargeld bereitlegen, icon: "💶" }
 holidays: calendar.feiertage     # an Feiertagen keine Betreuung anmahnen
