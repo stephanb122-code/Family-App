@@ -42,6 +42,11 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 **0.7.0 – Modus-Schalter**
 - Unter „Zuhause“: Schalter wie Urlaubsmodus und „Jemand ist da“, Hinweis bei „Niemand zu Hause“
 
+**0.8.0 – Seite „Assistent“**
+- Foto oder PDF hochladen (über den Dienst „Familien-Assistent“, auch ohne Adminrechte und unterwegs)
+- Vorschläge prüfen: Übernehmen, Ändern, Verwerfen; Termine landen im Kalender der Person, Einpacken als Aufgabe am Vortag
+- Liste „Familie Aufgaben“ zum Abhaken
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
@@ -62,6 +67,10 @@ nanny:
 reminders:
   - { match: Putzfrau, text: Bargeld bereitlegen, icon: "💶" }
 holidays: calendar.feiertage     # an Feiertagen keine Betreuung anmahnen
+assistant:
+  addon: <slug>_familien_assistent
+  proposals: todo.assistent_vorschlage
+  tasks: todo.familie_aufgaben
 allowance:
   start: 2027-W01                # erste Woche der Wochenliste (ISO-Woche)
   kids:

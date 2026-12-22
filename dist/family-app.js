@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.7.0";
+const VERSION = "0.8.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -134,6 +134,21 @@ const BASE_CSS = `
   .md .arrow { background:var(--fa-btn); }
   .todaybtn { border:0; border-radius:16px; padding:8px 14px; font-size:14px; font-weight:600; background:var(--fa-accent); color:#fff; }
   @media (prefers-color-scheme: dark) { .todaybtn { color:#0f141b; } }
+  /* Assistent */
+  .uplrow { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:520px; }
+  .uplbtn { border:0; border-radius:16px; padding:16px 12px; font-size:16px; font-weight:600; background:var(--fa-card); }
+  .vlist { display:flex; flex-direction:column; gap:10px; }
+  .vcard { background:var(--fa-card); border-radius:16px; padding:14px; }
+  .vsrc { font-size:12px; color:var(--fa-mute); margin-bottom:4px; }
+  .vtitle { font-size:16px; font-weight:600; margin-bottom:2px; }
+  .vcard .s { font-size:13px; color:var(--fa-mute); }
+  .vextra { margin-top:8px; font-size:13px; background:var(--fa-bg); border-radius:10px; padding:6px 10px; }
+  .vbtns { display:flex; gap:8px; margin-top:10px; align-items:center; }
+  .vbtns .actbtn { flex:1; }
+  .tickbox { width:26px; height:26px; border-radius:8px; border:2px solid var(--fa-accent); background:transparent; flex:none; }
+  .s.late { color:#b3261e; }
+  .form .chk { flex-direction:row; align-items:center; gap:8px; font-size:15px; color:var(--fa-ink); }
+  .form .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   /* Mehr + Taschengeld */
   .mods { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
   .narrow .mods { grid-template-columns:minmax(0,1fr); }
@@ -443,9 +458,16 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "mode") this._toggleMode(el.dataset.id);
     else if (act === "temp") this._stepTemp(el.dataset.id, Number(el.dataset.dir));
     else if (act === "alloff") this._allOff();
-    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; this._queue(); }
+    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; if (this._page === "assistent") this._loadAssist(true); this._queue(); }
     else if (act === "day") this._goDay(Number(el.dataset.d));
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
+    else if (act === "upl") { const f = this.shadowRoot.querySelector("#upl-" + el.dataset.k); if (f) f.click(); }
+    else if (act === "vtake") this._takeProposal(el.dataset.uid);
+    else if (act === "vdrop") this._dropProposal(el.dataset.uid);
+    else if (act === "vedit") this._editProposal(el.dataset.uid);
+    else if (act === "vsave") this._saveEdit();
+    else if (act === "vcancel") this._closeForm();
+    else if (act === "taskdone") this._taskDone(el.dataset.uid);
     else if (act === "module") { this._module = el.dataset.m || null; if (this._module === "taschengeld") this._loadLedger(true); this._queue(); }
     else if (act === "kid") { this._kid = el.dataset.k; this._queue(); }
     else if (act === "tickweek") this._tickWeek(el.dataset.w);
@@ -484,6 +506,7 @@ class FamilyAppPanel extends HTMLElement {
   }
 
   async _onChange(e) {
+    if (e.target && e.target.type === "file") { this._uploadFiles(e.target); return; }
     const r = e.target.closest("input[type=range]");
     if (!r) return;
     const pct = Number(r.value);
@@ -548,7 +571,7 @@ class FamilyAppPanel extends HTMLElement {
     if (!this._sheet) return "";
     const rooms = this._lightRooms();
     let title, body;
-    if (this._sheet.kind === "book") return "";
+    if (this._sheet.kind === "book" || this._sheet.kind === "edit") return "";
     if (this._sheet.kind === "room") {
       const r = rooms.find((x) => x.area === this._sheet.area);
       if (!r) { this._sheet = null; return ""; }
@@ -607,7 +630,7 @@ class FamilyAppPanel extends HTMLElement {
   _nav() {
     const items = [
       ["heute", "Heute", true], ["woche", "Woche", true], ["zuhause", "Zuhause", true],
-      ["assistent", "Assistent", false], ["mehr", "Mehr", true],
+      ["assistent", "Assistent", true], ["mehr", "Mehr", true],
     ];
     const wide = !this._isNarrow();
     const cls = this._style === "ios" ? "ios-side" : "md-rail";
@@ -681,6 +704,277 @@ class FamilyAppPanel extends HTMLElement {
       }
     }));
     this._queue();
+  }
+
+  /* ---------- Seite „Assistent“ (KI-Eingabe) ---------- */
+  _aCfg() { return this._cfg().assistant || {}; }
+
+  async _loadAssist(force) {
+    const c = this._aCfg();
+    if (!c.proposals || !this._hass.callWS) return;
+    const stamp = [c.proposals, c.tasks].map((id) => (this._hass.states[id] || {}).last_updated).join("|");
+    if (!force && this._aStamp === stamp) return;
+    if (this._aBusy) return;
+    this._aBusy = true;
+    this._aStamp = stamp;
+    try {
+      const res = await this._hass.callWS({ type: "todo/item/list", entity_id: c.proposals });
+      this._proposals = (res.items || []).map((it) => {
+        let d = {};
+        try { d = JSON.parse(it.description || "{}"); } catch (_) { d = {}; }
+        return { uid: it.uid, summary: it.summary, ...d };
+      });
+      if (c.tasks && this._hass.states[c.tasks]) {
+        const t = await this._hass.callWS({ type: "todo/item/list", entity_id: c.tasks });
+        this._tasks = (t.items || []).filter((x) => x.status === "needs_action");
+      }
+      this._aError = null;
+    } catch (err) {
+      console.error("Family App: Vorschläge laden fehlgeschlagen", err);
+      this._aError = "Die Vorschläge konnten nicht geladen werden.";
+    }
+    this._aBusy = false;
+    this._queue();
+  }
+
+  // Ingress-Adresse des Dienstes und eine Sitzung dafür holen (geht auch ohne Adminrechte)
+  async _ingressUrl() {
+    const c = this._aCfg();
+    if (!this._ingressBase) {
+      const info = await this._hass.callWS({ type: "supervisor/api", endpoint: `/addons/${c.addon}/info`, method: "get" });
+      this._ingressBase = info.ingress_url;
+    }
+    const sess = await this._hass.callWS({ type: "supervisor/api", endpoint: "/ingress/session", method: "post" });
+    const secure = location.protocol === "https:" ? ";Secure" : "";
+    document.cookie = `ingress_session=${sess.session};path=/api/hassio_ingress/;SameSite=Strict${secure}`;
+    return this._ingressBase;
+  }
+
+  async _shrinkImage(file) {
+    if (!file.type.startsWith("image/") || file.size < 1.5 * 1024 * 1024) return file;
+    try {
+      const bmp = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = URL.createObjectURL(file); });
+      const max = 2200, scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(bmp.width * scale); cv.height = Math.round(bmp.height * scale);
+      cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+      const blob = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.85));
+      return blob ? new File([blob], (file.name || "foto").replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+    } catch (_) { return file; }
+  }
+
+  async _uploadFiles(input) {
+    const files = Array.from(input.files || []);
+    input.value = "";
+    if (!files.length) return;
+    this._uplMsg = `Lade ${files.length === 1 ? "1 Datei" : files.length + " Dateien"} hoch …`;
+    this._uplErr = null;
+    this._queue();
+    try {
+      const base = await this._ingressUrl();
+      for (const f0 of files) {
+        const f = await this._shrinkImage(f0);
+        const fd = new FormData();
+        fd.append("datei", f, f.name || "dokument");
+        const r = await fetch(base.replace(/\/$/, "") + "/upload", { method: "POST", body: fd, credentials: "same-origin" });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.fehler || "Hochladen fehlgeschlagen (" + r.status + ")");
+      }
+      this._uplMsg = "Hochgeladen. Der Assistent liest das jetzt, die Vorschläge erscheinen in etwa einer Minute.";
+      setTimeout(() => this._loadAssist(true), 25000);
+      setTimeout(() => this._loadAssist(true), 60000);
+    } catch (err) {
+      console.error("Family App: Upload fehlgeschlagen", err);
+      this._uplMsg = null;
+      this._uplErr = String(err.message || err);
+    }
+    this._queue();
+  }
+
+  _personCal(name) {
+    const p = this._people().find((x) => x.name === name && x.calendar);
+    const fam = this._familyCal();
+    return { cal: p ? p.calendar : fam, viaFamily: !p || p.calendar === fam };
+  }
+
+  _fmtWhen(v) {
+    if (v.typ === "aufgabe") return v.faellig ? "bis " + new Date(v.faellig + "T00:00:00").toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" }) : "ohne Frist";
+    if (!v.start) return "ohne Datum";
+    const s = new Date(v.start.length > 10 ? v.start : v.start + "T00:00:00");
+    const d = s.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" });
+    if (v.ganztaegig || v.start.length <= 10) return d + " · ganztägig";
+    const e = v.ende && v.ende.length > 10 ? new Date(v.ende) : null;
+    return `${d} · ${this._fmtTime(s)}${e ? "–" + this._fmtTime(e) : ""}`;
+  }
+
+  async _takeProposal(uid, override) {
+    const c = this._aCfg();
+    const v = override || (this._proposals || []).find((x) => x.uid === uid);
+    if (!v) return;
+    try {
+      if (v.typ === "aufgabe") {
+        const data = { entity_id: c.tasks, item: (v.person && v.person !== "Familie" ? v.person + ": " : "") + v.titel };
+        if (v.faellig) data.due_date = v.faellig;
+        if (v.notiz) data.description = v.notiz;
+        await this._hass.callService("todo", "add_item", data);
+      } else {
+        const { cal, viaFamily } = this._personCal(v.person);
+        const allDay = v.ganztaegig || !v.start || v.start.length <= 10;
+        let start = (v.start || this._ymd(new Date())).slice(0, allDay ? 10 : 16);
+        let end = (v.ende || "").slice(0, allDay ? 10 : 16);
+        if (allDay) {
+          if (!end || end <= start) { const d = new Date(start + "T00:00:00"); d.setDate(d.getDate() + 1); end = this._ymd(d); }
+        } else {
+          if (!end || end <= start) { const d = new Date(start); d.setHours(d.getHours() + 1); end = this._ymd(d) + "T" + this._fmtTime(d); }
+          start += ":00"; end += ":00";
+        }
+        const desc = [
+          v.einpacken && v.einpacken.length ? "Einpacken: " + v.einpacken.join(", ") : "",
+          v.erinnerung ? "Erinnerung: " + v.erinnerung : "",
+          v.notiz || "",
+          v.quelle ? "Quelle: " + v.quelle : "",
+        ].filter(Boolean).join("\n");
+        const summary = (viaFamily && v.person && v.person !== "Familie" ? v.person + " " : "") + v.titel;
+        const ev = { summary, dtstart: start, dtend: end };
+        if (desc) ev.description = desc;
+        if (v.ort) ev.location = v.ort;
+        await this._hass.callWS({ type: "calendar/event/create", entity_id: cal, event: ev });
+        // Einpacken und Erinnerung als Aufgabe für den Vortag
+        if (c.tasks && ((v.einpacken && v.einpacken.length) || v.erinnerung)) {
+          const day = new Date(start.slice(0, 10) + "T00:00:00"); day.setDate(day.getDate() - 1);
+          const text = v.einpacken && v.einpacken.length ? `Einpacken für ${v.titel}: ${v.einpacken.join(", ")}` : v.erinnerung;
+          await this._hass.callService("todo", "add_item", { entity_id: c.tasks, item: (v.person && v.person !== "Familie" ? v.person + ": " : "") + text, due_date: this._ymd(day) });
+        }
+        delete this._loadedDays[this._dayKey(0)];
+      }
+      if (v.uid) await this._hass.callService("todo", "remove_item", { entity_id: c.proposals, item: v.uid });
+      this._uplMsg = `Übernommen: ${v.titel}`;
+      await this._loadAssist(true);
+    } catch (err) {
+      console.error("Family App: Übernehmen fehlgeschlagen", err);
+      window.alert("Das hat nicht geklappt: " + (err.message || err));
+    }
+  }
+
+  async _dropProposal(uid) {
+    const v = (this._proposals || []).find((x) => x.uid === uid);
+    if (!window.confirm(`Vorschlag verwerfen?\n${v ? v.titel : ""}`)) return;
+    try {
+      await this._hass.callService("todo", "remove_item", { entity_id: this._aCfg().proposals, item: uid });
+      await this._loadAssist(true);
+    } catch (err) { window.alert("Das hat nicht geklappt."); }
+  }
+
+  async _taskDone(uid) {
+    try {
+      await this._hass.callService("todo", "update_item", { entity_id: this._aCfg().tasks, item: uid, status: "completed" });
+      await this._loadAssist(true);
+    } catch (err) { window.alert("Das hat nicht geklappt."); }
+  }
+
+  _editProposal(uid) {
+    const v = (this._proposals || []).find((x) => x.uid === uid);
+    if (!v) return;
+    this._sheet = { kind: "edit", v: { ...v } };
+    this._formOpen = false;
+    this._render();
+    this._formOpen = true;
+  }
+
+  _saveEdit() {
+    const r = this.shadowRoot, sh = this._sheet;
+    if (!sh) return;
+    const v = sh.v;
+    v.titel = r.querySelector("#ed-titel").value.trim() || v.titel;
+    v.person = r.querySelector("#ed-person").value;
+    if (v.typ === "aufgabe") {
+      v.faellig = r.querySelector("#ed-faellig").value || "";
+    } else {
+      const allDay = r.querySelector("#ed-ganz").checked;
+      v.ganztaegig = allDay;
+      const d = r.querySelector("#ed-datum").value;
+      const t1 = r.querySelector("#ed-von").value, t2 = r.querySelector("#ed-bis").value;
+      if (!d) { r.querySelector(".formerr").textContent = "Bitte ein Datum wählen."; return; }
+      v.start = allDay ? d : `${d}T${t1 || "09:00"}`;
+      v.ende = allDay ? "" : `${d}T${t2 || t1 || "10:00"}`;
+      const ep = r.querySelector("#ed-ein").value.trim();
+      v.einpacken = ep ? ep.split(",").map((x) => x.trim()).filter(Boolean) : [];
+    }
+    this._formOpen = false;
+    this._sheet = null;
+    this._queue();
+    this._takeProposal(v.uid, v);
+  }
+
+  _editSheet() {
+    const v = this._sheet.v;
+    const names = this._people().map((p) => p.name);
+    const isTask = v.typ === "aufgabe";
+    const date = (v.start || "").slice(0, 10);
+    const t1 = v.start && v.start.length > 10 ? v.start.slice(11, 16) : "";
+    const t2 = v.ende && v.ende.length > 10 ? v.ende.slice(11, 16) : "";
+    const allDay = v.ganztaegig || (v.start && v.start.length <= 10);
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Vorschlag ändern">
+      <div class="sheet-head"><h3>${isTask ? "Aufgabe" : "Termin"} ändern</h3><button class="close" data-act="vcancel">Abbrechen</button></div>
+      <div class="form">
+        <label>Titel<input id="ed-titel" value="${esc(v.titel)}"></label>
+        <label>Für<select id="ed-person">${names.map((n) => `<option ${n === v.person ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+        ${isTask ? `<label>Fällig am<input id="ed-faellig" type="date" value="${esc(v.faellig || "")}"></label>` : `
+          <label>Datum<input id="ed-datum" type="date" value="${esc(date)}"></label>
+          <label class="chk"><input id="ed-ganz" type="checkbox" ${allDay ? "checked" : ""}> ganztägig</label>
+          <div class="two"><label>Von<input id="ed-von" type="time" value="${esc(t1)}"></label><label>Bis<input id="ed-bis" type="time" value="${esc(t2)}"></label></div>
+          <label>Einpacken (mit Komma getrennt)<input id="ed-ein" value="${esc((v.einpacken || []).join(", "))}"></label>`}
+        <div class="formerr"></div>
+        <button class="savebtn" data-act="vsave">Speichern und übernehmen</button>
+      </div></div></div>`;
+  }
+
+  _assistent() {
+    const c = this._aCfg();
+    if (!c.proposals) return `<header><div><h1>Assistent</h1></div></header><div class="empty">Noch nicht eingerichtet.</div>`;
+    this._loadAssist();
+    const st = this._hass.states["sensor.familien_assistent"];
+    const props = this._proposals || [];
+    const tasks = (this._tasks || []).slice().sort((a, b) => String(a.due || "9").localeCompare(String(b.due || "9")));
+    const icon = (v) => (v.typ === "aufgabe" ? "☑️" : "📅");
+    const cards = props.length ? props.map((v) => `
+      <div class="vcard">
+        <div class="vsrc">${esc(v.quelle || "")}</div>
+        <div class="vtitle">${icon(v)} ${esc(v.titel || v.summary)}</div>
+        <div class="s">${esc(this._fmtWhen(v))} · ${esc(v.person || "Familie")}</div>
+        ${v.einpacken && v.einpacken.length ? `<div class="vextra">🎒 Einpacken: ${esc(v.einpacken.join(", "))}</div>` : ""}
+        ${v.erinnerung ? `<div class="vextra">🔔 ${esc(v.erinnerung)}</div>` : ""}
+        <div class="vbtns">
+          <button class="actbtn" data-act="vtake" data-uid="${esc(v.uid)}">Übernehmen</button>
+          <button class="actbtn ghost" data-act="vedit" data-uid="${esc(v.uid)}">Ändern</button>
+          <button class="del" data-act="vdrop" data-uid="${esc(v.uid)}" aria-label="Verwerfen">×</button>
+        </div>
+      </div>`).join("") : `<div class="empty">Keine offenen Vorschläge.</div>`;
+    const taskRows = tasks.length ? tasks.map((t) => {
+      const due = t.due ? new Date(String(t.due).slice(0, 10) + "T00:00:00") : null;
+      const late = due && due < this._dayBounds(0);
+      return `<div class="row"><button class="tickbox" data-act="taskdone" data-uid="${esc(t.uid)}" aria-label="Erledigt"></button>
+        <div class="t"><div class="n">${esc(t.summary)}</div>${due ? `<div class="s ${late ? "late" : ""}">bis ${due.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}</div>` : ""}</div></div>`;
+    }).join("") : `<div class="empty">Keine offenen Aufgaben.</div>`;
+
+    return `
+      <header><div><h1>Assistent</h1><div class="sub">Fotos, PDFs oder Mails an den Assistenten – du bestätigst, was eingetragen wird.</div></div></header>
+      <div class="uplrow">
+        <button class="uplbtn" data-act="upl" data-k="foto">📷 Foto</button>
+        <button class="uplbtn" data-act="upl" data-k="datei">📄 Datei / PDF</button>
+        <input id="upl-foto" type="file" accept="image/*" capture="environment" hidden>
+        <input id="upl-datei" type="file" accept="image/*,application/pdf" multiple hidden>
+      </div>
+      ${this._uplMsg ? `<div class="info">${esc(this._uplMsg)}</div>` : ""}
+      ${this._uplErr ? `<div class="err">${esc(this._uplErr)}</div>` : ""}
+      <div class="cols">
+        <section><h2>Vorschläge prüfen${props.length ? " · " + props.length : ""}</h2><div class="vlist">${cards}</div></section>
+        <section><h2>Aufgaben</h2><div class="list">${taskRows}</div></section>
+      </div>
+      ${this._aError ? `<div class="err">${esc(this._aError)}</div>` : ""}
+      ${st && st.attributes.letzter_fehler && st.state === "fehler" ? `<div class="err">Assistent: ${esc(st.attributes.letzter_fehler)}</div>` : ""}
+      ${this._sheet && this._sheet.kind === "edit" ? this._editSheet() : ""}
+      <div class="ver">Family App ${VERSION}</div>`;
   }
 
   /* ---------- Seite „Mehr“ und Taschengeld ---------- */
@@ -1328,7 +1622,7 @@ class FamilyAppPanel extends HTMLElement {
       <div class="${narrow ? "narrow" : "wide"}" lang="de">
         <div class="app ${this._style}">
           ${this._nav()}
-          <main>${this._page === "heute" ? this._heute() : this._page === "woche" ? this._woche() : this._page === "mehr" ? this._mehr() : this._zuhause()}</main>
+          <main>${this._page === "heute" ? this._heute() : this._page === "woche" ? this._woche() : this._page === "mehr" ? this._mehr() : this._page === "assistent" ? this._assistent() : this._zuhause()}</main>
           ${this._sheetHtml()}
         </div>
       </div>`;
