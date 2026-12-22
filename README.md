@@ -29,6 +29,11 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Pfeile ‹ › und Wischen blättern tageweise, Knopf „Heute“ springt zurück
 - Termine werden je Tag beim Blättern geladen
 
+**0.5.0 – Seite „Woche“**
+- Sieben Tage auf einen Blick, Pfeile für Wochen; ab Samstag startet sie mit der nächsten Woche
+- Nannys farbig, „Nanny offen“ an Tagen ohne Betreuung (nicht an Feiertagen, nicht rückwirkend)
+- „Zu klären“: fehlende Betreuung mit einem Tipp eintragen (Nanny wählen → Termin im Familienkalender)
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
@@ -43,8 +48,12 @@ people:
 nanny:
   prefix: Nanny
   colors: { Anna: "#5e4a9c" }
+  days: [1, 2, 3, 4, 5]          # Wochentage mit Betreuung (1 = Montag)
+  default_time: "13:00-18:00"    # Zeit beim Eintragen aus „Zu klären“
 reminders:
   - { match: Putzfrau, text: Bargeld bereitlegen, icon: "💶" }
+holidays: calendar.feiertage     # an Feiertagen keine Betreuung anmahnen
+household_color: "#8a6a3a"     # Farbe für Haushaltstermine in der Woche
 ```
 
 ## Einbau

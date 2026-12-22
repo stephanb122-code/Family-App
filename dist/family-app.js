@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -132,6 +132,37 @@ const BASE_CSS = `
   .md .arrow { background:var(--fa-btn); }
   .todaybtn { border:0; border-radius:16px; padding:8px 14px; font-size:14px; font-weight:600; background:var(--fa-accent); color:#fff; }
   @media (prefers-color-scheme: dark) { .todaybtn { color:#0f141b; } }
+  /* Woche */
+  .legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--fa-mute); margin:4px 0 14px; }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+  .wgrid { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:18px; align-items:start; }
+  .narrow .wgrid { grid-template-columns:minmax(0,1fr); }
+  .narrow .wgrid aside { order:-1; }
+  .week { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:8px; align-items:start; }
+  .narrow .week { grid-template-columns:minmax(0,1fr); }
+  .wday { background:var(--fa-card); border-radius:12px; padding:8px; display:flex; flex-direction:column; gap:5px; min-height:90px; border:2px solid transparent; }
+  .narrow .wday { min-height:0; }
+  .wday.today { border-color:var(--fa-accent); }
+  .wday.gap { border-color:#c0392b; }
+  .wd { font-size:12px; font-weight:700; margin-bottom:2px; }
+  .wev { border-radius:7px; padding:4px 6px; font-size:11px; line-height:1.3;
+    background:color-mix(in srgb, var(--pc) 16%, var(--fa-card)); color:var(--fa-ink); display:flex; flex-direction:column; }
+  .narrow .wev { flex-direction:row; gap:8px; font-size:13px; }
+  .wev b { font-weight:600; }
+  .wev span { color:var(--fa-mute); }
+  .wev.nannyev { background:color-mix(in srgb, var(--pc) 22%, var(--fa-card)); border-left:3px solid var(--pc); }
+  .wev.missing { background:#fbe4e1; color:#b3261e; font-weight:600; }
+  @media (prefers-color-scheme: dark) { .wev.missing { background:#3d1f1d; color:#f2b8b5; } }
+  .wev b, .wev span { overflow-wrap:anywhere; hyphens:auto; -webkit-hyphens:auto; }
+  @media (max-width: 1100px) { .wide .wgrid { grid-template-columns:minmax(0,1fr); } .wide .wgrid aside { order:-1; } .wide .todos { flex-direction:row; flex-wrap:wrap; } .wide .todo { flex:1 1 220px; } }
+  .wev.holiday { background:transparent; border:1px dashed var(--fa-line); color:var(--fa-mute); font-weight:600; }
+  .wfree { font-size:11px; color:var(--fa-mute); }
+  .todos { display:flex; flex-direction:column; gap:10px; }
+  .todo { background:var(--fa-card); border-radius:12px; padding:12px; }
+  .todo .n { font-size:14px; font-weight:600; }
+  .todo .s { font-size:12px; color:var(--fa-mute); }
+  .pick { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .pickbtn { border:1.5px solid var(--pc); background:transparent; border-radius:14px; padding:5px 12px; font-size:13px; font-weight:600; color:var(--pc); }
   .fchips { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 16px; }
   .fchip { border:0; border-radius:16px; padding:7px 14px; font-size:14px; background:var(--fa-card); }
   .fchip.sel { background:var(--fa-ink); color:var(--fa-bg); font-weight:600; }
@@ -381,8 +412,10 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "lamp") this._toggleLamp(el.dataset.id);
     else if (act === "temp") this._stepTemp(el.dataset.id, Number(el.dataset.dir));
     else if (act === "alloff") this._allOff();
-    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } this._queue(); }
+    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } this._queue(); }
     else if (act === "day") this._goDay(Number(el.dataset.d));
+    else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
+    else if (act === "addnanny") this._addNanny(Number(el.dataset.off), el.dataset.name);
     else if (act === "filter") { this._filter = el.dataset.f; this._queue(); }
   }
 
@@ -533,7 +566,7 @@ class FamilyAppPanel extends HTMLElement {
   /* --- Darstellung --- */
   _nav() {
     const items = [
-      ["heute", "Heute", true], ["woche", "Woche", false], ["zuhause", "Zuhause", true],
+      ["heute", "Heute", true], ["woche", "Woche", true], ["zuhause", "Zuhause", true],
       ["assistent", "Assistent", false], ["mehr", "Mehr", false],
     ];
     const wide = !this._isNarrow();
@@ -581,16 +614,19 @@ class FamilyAppPanel extends HTMLElement {
   }
 
   // lädt den gewählten Tag und den Folgetag (für die Erinnerungen am Vortag)
-  async _loadEvents(force) {
+  async _loadEvents(force, startOff, days) {
     if (!this._hass || !this._hass.callApi) return;
-    const off = this._dayOffset;
+    const off = startOff != null ? startOff : this._dayOffset;
+    const n = days || 2;
     const fresh = (k) => this._loadedDays[k] && Date.now() - this._loadedDays[k] < 4 * 60 * 1000;
-    if (!force && fresh(this._dayKey(off)) && fresh(this._dayKey(off + 1))) return;
-    const keys = [this._dayKey(off), this._dayKey(off + 1)];
+    const keys = []; for (let i = 0; i < n; i++) keys.push(this._dayKey(off + i));
+    if (!force && keys.every(fresh)) return;
     keys.forEach((k) => { this._loadedDays[k] = Date.now(); });
     this._evLoaded = Date.now();
-    const from = this._dayBounds(off), to = this._dayBounds(off + 2);
+    const from = this._dayBounds(off), to = this._dayBounds(off + n);
     const cals = this._people().map((p) => p.calendar).filter(Boolean);
+    const hol = this._cfg().holidays;
+    if (hol && this._hass.states[hol] && !cals.includes(hol)) cals.push(hol);
     this._evError = null;
     await Promise.all(cals.map(async (id) => {
       try {
@@ -605,6 +641,143 @@ class FamilyAppPanel extends HTMLElement {
       }
     }));
     this._queue();
+  }
+
+  /* ---------- Seite „Woche“ ---------- */
+  // Montag der angezeigten Woche als Tages-Offset zu heute. Ab Samstag zeigt die App die nächste Woche (Planung am Wochenende).
+  _weekStart() {
+    const dow = (new Date().getDay() + 6) % 7;          // Mo = 0 … So = 6
+    const base = dow >= 5 ? 7 - dow : -dow;
+    return base + 7 * (this._weekOffset || 0);
+  }
+
+  _loadWeek(force) { return this._loadEvents(force, this._weekStart(), 8); }
+
+  _weekTitle(start) {
+    const dow = (new Date().getDay() + 6) % 7;
+    const thisMonday = -dow;
+    const diff = Math.round((start - thisMonday) / 7);
+    if (diff === 0) return "Diese Woche";
+    if (diff === 1) return "Nächste Woche";
+    if (diff === -1) return "Letzte Woche";
+    const d = this._dayBounds(start);
+    // Kalenderwoche nach ISO
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + 3));
+    const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+    const kw = 1 + Math.round(((t - y) / 864e5 - 3 + ((y.getUTCDay() + 6) % 7)) / 7);
+    return `KW ${kw}`;
+  }
+
+  _nannyDays() {
+    // Wochentage, an denen Betreuung gebraucht wird (1 = Montag … 7 = Sonntag)
+    const d = (this._cfg().nanny || {}).days;
+    return Array.isArray(d) && d.length ? d.map(Number) : [1, 2, 3, 4, 5];
+  }
+
+  _nannyTime() {
+    const t = String((this._cfg().nanny || {}).default_time || "13:00-18:00").split("-");
+    return [t[0] || "13:00", t[1] || "18:00"];
+  }
+
+  _familyCal() {
+    const fam = this._people().find((p) => p.family && p.calendar);
+    return fam ? fam.calendar : null;
+  }
+
+  async _addNanny(off, name) {
+    const cal = this._familyCal();
+    if (!cal || !this._hass.callWS) return;
+    const day = this._dayBounds(off);
+    const label = day.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+    const prefix = (this._cfg().nanny || {}).prefix || "Nanny";
+    const [a, b] = this._nannyTime();
+    if (!window.confirm(`${prefix} ${name} für ${label}, ${a}–${b} Uhr, im Kalender eintragen?`)) return;
+    const pad = (n) => String(n).padStart(2, "0");
+    const ymd = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+    try {
+      await this._hass.callWS({ type: "calendar/event/create", entity_id: cal,
+        event: { summary: `${prefix} ${name}`, dtstart: `${ymd}T${a}:00`, dtend: `${ymd}T${b}:00` } });
+      delete this._loadedDays[this._dayKey(off)];
+      this._loadWeek(true);
+    } catch (err) {
+      console.error("Family App: Nanny eintragen fehlgeschlagen", err);
+      window.alert("Der Termin konnte nicht eingetragen werden.");
+    }
+  }
+
+  _woche() {
+    const start = this._weekStart();
+    if (!this._loadedDays[this._dayKey(start)]) this._loadWeek();
+    const people = this._people();
+    const legend = people.filter((p) => p.calendar || p.family);
+    const nannyCfg = this._cfg().nanny || {};
+    const nannyNames = Object.keys(nannyCfg.colors || {});
+    const reminderRules = (this._cfg().reminders || []).map((r) => String(r.match || "").toLowerCase()).filter(Boolean);
+    const house = this._cfg().household_color || "#8a6a3a";
+    const needDays = this._nannyDays();
+    const todayKey = this._dayKey(0);
+    const loading = !this._loadedDays[this._dayKey(start)];
+    const open = [];
+
+    const cols = [];
+    for (let i = 0; i < 7; i++) {
+      const off = start + i;
+      const d = this._dayBounds(off);
+      const col = this._collect(off);
+      const items = [];
+      col.nannies.forEach((n) => {
+        const nm = this._nannyName(n.title);
+        items.push({ s: n.t.s, html: `<div class="wev nannyev" style="--pc:${esc(this._nannyColor(nm))}"><b>${esc(nm || n.title)}</b><span>${this._fmtRange(n.t)}</span></div>` });
+      });
+      Object.keys(col.byPerson).forEach((name) => {
+        const p = people.find((q) => q.name === name);
+        col.byPerson[name].forEach((i2) => {
+          const isHouse = reminderRules.some((m) => i2.title.toLowerCase().includes(m));
+          const c = isHouse ? house : (p ? p.color : "var(--fa-accent)");
+          items.push({ s: i2.t.s, html: `<div class="wev" style="--pc:${esc(c)}"><span>${i2.t.allDay ? "" : this._fmtTime(i2.t.s)}</span><b>${esc(i2.title)}</b></div>` });
+        });
+      });
+      items.sort((a, b) => a.s - b.s);
+      const wd = ((d.getDay() + 6) % 7) + 1;
+      // Feiertage aus dem Feiertagskalender: dort wird keine Betreuung angemahnt
+      const hol = this._cfg().holidays;
+      const holiday = hol ? (this._events[hol] || []).find((ev) => this._onDay(this._evTimes(ev), d)) : null;
+      if (holiday) items.unshift({ s: 0, html: `<div class="wev holiday">${esc(holiday.summary || "Feiertag")}</div>` });
+      const missing = !holiday && off >= 0 && needDays.includes(wd) && !col.nannies.length && !loading;   // vergangene Tage nicht mehr anmahnen
+      if (missing) {
+        open.push({ off, day: d.toLocaleDateString("de-DE", { weekday: "long" }) });
+      }
+      const isToday = this._dayKey(off) === todayKey;
+      cols.push(`<div class="wday ${isToday ? "today" : ""} ${missing ? "gap" : ""}">
+        <div class="wd">${esc(d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", ""))} ${d.getDate()}.</div>
+        ${missing ? '<div class="wev missing">Nanny offen</div>' : ""}
+        ${items.map((x) => x.html).join("") || (missing ? "" : '<div class="wfree">frei</div>')}
+      </div>`);
+    }
+
+    const from = this._dayBounds(start), to = this._dayBounds(start + 6);
+    const range = `${from.toLocaleDateString("de-DE", { weekday: "long", day: "numeric" })}. bis ${to.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}`.replace("..", ".");
+    const canAdd = !!this._familyCal() && nannyNames.length;
+    const openHtml = open.length
+      ? open.map((o) => `<div class="todo"><div class="n">${esc(o.day)}: Betreuung fehlt</div>
+          ${canAdd ? `<div class="pick">${nannyNames.map((nm) => `<button class="pickbtn" style="--pc:${esc(this._nannyColor(nm))}" data-act="addnanny" data-off="${o.off}" data-name="${esc(nm)}">${esc(nm)}</button>`).join("")}</div>` : ""}</div>`).join("")
+      : (loading ? "" : '<div class="todo ok"><div class="n">Alles geplant</div><div class="s">Jeder Tag hat eine Betreuung.</div></div>');
+
+    return `
+      <header class="dayhead"><div><div class="datehead">${esc(range)}</div><h1>${esc(this._weekTitle(start))}</h1></div>
+        <div class="daynav">
+          ${(this._weekOffset || 0) === 0 ? "" : '<button class="todaybtn" data-act="week" data-d="0">Aktuell</button>'}
+          <button class="arrow" data-act="week" data-d="-1" aria-label="Vorherige Woche">‹</button>
+          <button class="arrow" data-act="week" data-d="1" aria-label="Nächste Woche">›</button>
+        </div></header>
+      <div class="legend">${legend.map((p) => `<span><i style="background:${esc(p.color)}"></i>${esc(p.name)}</span>`).join("")}<span><i style="background:${esc(house)}"></i>Haushalt</span></div>
+      <div class="wgrid">
+        <div class="week">${cols.join("")}</div>
+        <aside><h2>Zu klären${open.length ? " · " + open.length : ""}</h2><div class="todos">${openHtml}</div></aside>
+      </div>
+      ${loading ? '<div class="empty">Lädt …</div>' : ""}
+      ${this._evError ? `<div class="err">${esc(this._evError)}</div>` : ""}
+      <div class="ver">Family App ${VERSION}</div>`;
   }
 
   _goDay(delta) {
@@ -806,16 +979,19 @@ class FamilyAppPanel extends HTMLElement {
   _render() {
     if (!this._hass) return;
     if (!this._page) this._page = this._cfg().start_page || "heute";
-    if (!this._refresh) this._refresh = setInterval(() => { if (this._page === "heute") this._loadEvents(true); }, 5 * 60 * 1000);
+    if (!this._refresh) this._refresh = setInterval(() => {
+      if (this._page === "heute") this._loadEvents(true);
+      if (this._page === "woche") this._loadWeek(true);
+    }, 5 * 60 * 1000);
     const narrow = this._isNarrow();
     const oldSheet = this.shadowRoot.querySelector(".sheet");
     const sheetScroll = oldSheet ? oldSheet.scrollTop : null;
     this.shadowRoot.innerHTML = `
       <style>${THEME_CSS}${BASE_CSS}</style>
-      <div class="${narrow ? "narrow" : "wide"}">
+      <div class="${narrow ? "narrow" : "wide"}" lang="de">
         <div class="app ${this._style}">
           ${this._nav()}
-          <main>${this._page === "heute" ? this._heute() : this._zuhause()}</main>
+          <main>${this._page === "heute" ? this._heute() : this._page === "woche" ? this._woche() : this._zuhause()}</main>
           ${this._sheetHtml()}
         </div>
       </div>`;
