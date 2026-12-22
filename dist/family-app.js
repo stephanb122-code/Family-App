@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.5.1";
+const VERSION = "0.6.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -132,6 +132,33 @@ const BASE_CSS = `
   .md .arrow { background:var(--fa-btn); }
   .todaybtn { border:0; border-radius:16px; padding:8px 14px; font-size:14px; font-weight:600; background:var(--fa-accent); color:#fff; }
   @media (prefers-color-scheme: dark) { .todaybtn { color:#0f141b; } }
+  /* Mehr + Taschengeld */
+  .mods { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
+  .narrow .mods { grid-template-columns:minmax(0,1fr); }
+  .mod { border:0; text-align:left; background:var(--fa-card); border-radius:16px; padding:16px; display:flex; gap:14px; align-items:center; }
+  .mod[disabled] { opacity:.5; cursor:default; }
+  .mod .mic { font-size:26px; width:40px; text-align:center; }
+  .mod .n { display:block; font-size:16px; font-weight:600; }
+  .mod .s { display:block; font-size:13px; color:var(--fa-mute); }
+  .backlink { border:0; background:none; padding:0; color:var(--fa-accent); font-size:14px; font-weight:600; text-transform:none; letter-spacing:0; }
+  .pots { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; margin-bottom:14px; }
+  .pot { background:var(--fa-card); border-radius:16px; padding:16px; border-top:4px solid var(--pc); }
+  .pot .big { font-size:30px; font-weight:700; margin:4px 0; font-variant-numeric:tabular-nums; }
+  .pot .s { font-size:13px; color:var(--fa-mute); }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px; }
+  .actbtn { border:0; border-radius:18px; padding:9px 16px; font-size:14px; font-weight:600; background:var(--fa-accent); color:#fff; }
+  @media (prefers-color-scheme: dark) { .actbtn { color:#0f141b; } }
+  .actbtn.ghost { background:var(--fa-btn); color:var(--fa-ink); }
+  .tick { border:1.5px solid var(--fa-accent); background:transparent; color:var(--fa-accent); border-radius:16px; padding:6px 14px; font-size:14px; font-weight:600; }
+  .val.sm { width:auto; font-size:15px; }
+  .del { border:0; background:none; color:var(--fa-mute); font-size:20px; width:32px; height:32px; }
+  .form { display:flex; flex-direction:column; gap:12px; }
+  .form label { display:flex; flex-direction:column; gap:5px; font-size:13px; color:var(--fa-mute); }
+  .form input, .form select { font:inherit; font-size:17px; color:var(--fa-ink); background:var(--fa-card); border:1px solid var(--fa-line); border-radius:10px; padding:10px 12px; }
+  .form .s { font-size:13px; color:var(--fa-mute); }
+  .formerr { color:#b3261e; font-size:13px; min-height:1em; }
+  .savebtn { border:0; border-radius:14px; padding:12px; font-size:16px; font-weight:700; background:var(--fa-accent); color:#fff; }
+  @media (prefers-color-scheme: dark) { .savebtn { color:#0f141b; } }
   /* Woche */
   .legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--fa-mute); margin:4px 0 14px; }
   .legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle; }
@@ -310,7 +337,7 @@ class FamilyAppPanel extends HTMLElement {
   }
 
   _queue() {
-    if (this._dragging) { this._dirty = true; return; }
+    if (this._dragging || this._formOpen) { this._dirty = true; return; }
     if (this._raf) return;
     this._raf = requestAnimationFrame(() => { this._raf = 0; this._render(); });
   }
@@ -409,13 +436,20 @@ class FamilyAppPanel extends HTMLElement {
     }
     else if (act === "all") { this._sheet = { kind: "all" }; this._queue(); }
     else if (act === "close") { this._sheet = null; this._queue(); }
-    else if (act === "scrim") { if (e.target === el) { this._sheet = null; this._queue(); } }
+    else if (act === "scrim") { if (e.target === el) { this._formOpen = false; this._sheet = null; this._queue(); } }
     else if (act === "lamp") this._toggleLamp(el.dataset.id);
     else if (act === "temp") this._stepTemp(el.dataset.id, Number(el.dataset.dir));
     else if (act === "alloff") this._allOff();
-    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } this._queue(); }
+    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; this._queue(); }
     else if (act === "day") this._goDay(Number(el.dataset.d));
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
+    else if (act === "module") { this._module = el.dataset.m || null; if (this._module === "taschengeld") this._loadLedger(true); this._queue(); }
+    else if (act === "kid") { this._kid = el.dataset.k; this._queue(); }
+    else if (act === "tickweek") this._tickWeek(el.dataset.w);
+    else if (act === "book") this._openBooking(el.dataset.t);
+    else if (act === "bookcancel") this._closeForm();
+    else if (act === "booksave") this._saveBooking();
+    else if (act === "bookdel") this._deleteBooking(el.dataset.uid);
     else if (act === "nonanny") this._addNone(Number(el.dataset.off));
     else if (act === "addnanny") this._addNanny(Number(el.dataset.off), el.dataset.name);
     else if (act === "filter") { this._filter = el.dataset.f; this._queue(); }
@@ -511,6 +545,7 @@ class FamilyAppPanel extends HTMLElement {
     if (!this._sheet) return "";
     const rooms = this._lightRooms();
     let title, body;
+    if (this._sheet.kind === "book") return "";
     if (this._sheet.kind === "room") {
       const r = rooms.find((x) => x.area === this._sheet.area);
       if (!r) { this._sheet = null; return ""; }
@@ -569,7 +604,7 @@ class FamilyAppPanel extends HTMLElement {
   _nav() {
     const items = [
       ["heute", "Heute", true], ["woche", "Woche", true], ["zuhause", "Zuhause", true],
-      ["assistent", "Assistent", false], ["mehr", "Mehr", false],
+      ["assistent", "Assistent", false], ["mehr", "Mehr", true],
     ];
     const wide = !this._isNarrow();
     const cls = this._style === "ios" ? "ios-side" : "md-rail";
@@ -643,6 +678,255 @@ class FamilyAppPanel extends HTMLElement {
       }
     }));
     this._queue();
+  }
+
+  /* ---------- Seite „Mehr“ und Taschengeld ---------- */
+  _mehr() {
+    if (this._module === "taschengeld") return this._taschengeld();
+    const mods = [
+      ["taschengeld", "Taschengeld", "💰", "Wochen abhaken, Portemonnaie", true],
+      ["pakete", "Pakete", "📦", "kommt später", false],
+      ["ordner", "Familienordner", "🗂️", "kommt später", false],
+      ["garten", "Garten", "🌱", "kommt später", false],
+      ["aquarium", "Aquarium", "🐟", "kommt später", false],
+      ["einstellungen", "Einstellungen", "⚙️", "kommt später", false],
+    ];
+    return `<header><div><h1>Mehr</h1></div></header>
+      <div class="mods">${mods.map(([k, n, ic, sub, ok]) => `<button class="mod" data-act="module" data-m="${k}" ${ok ? "" : "disabled"}>
+        <span class="mic">${ic}</span><span><span class="n">${n}</span><span class="s">${sub}</span></span></button>`).join("")}</div>
+      <div class="ver">Family App ${VERSION}</div>`;
+  }
+
+  _allowCfg() { return this._cfg().allowance || {}; }
+  _kids() { return (this._allowCfg().kids || []).filter((k) => k.list); }
+  _kidCfg() {
+    const kids = this._kids();
+    return kids.find((k) => k.name === this._kid) || kids[0] || null;
+  }
+
+  // ISO-Woche: Montag zu „2027-W01“, und Wochenschlüssel zu einem Datum
+  _isoMonday(key) {
+    const m = /^(\d{4})-W(\d{1,2})$/.exec(String(key || ""));
+    if (!m) return null;
+    const y = Number(m[1]), w = Number(m[2]);
+    const jan4 = new Date(y, 0, 4);
+    const mon = new Date(jan4); mon.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (w - 1) * 7);
+    mon.setHours(0, 0, 0, 0);
+    return mon;
+  }
+  _isoKey(d) {
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const day = (t.getUTCDay() + 6) % 7;
+    t.setUTCDate(t.getUTCDate() - day + 3);
+    const y = t.getUTCFullYear();
+    const first = new Date(Date.UTC(y, 0, 4));
+    const w = 1 + Math.round(((t - first) / 864e5 - 3 + ((first.getUTCDay() + 6) % 7)) / 7);
+    return `${y}-W${String(w).padStart(2, "0")}`;
+  }
+  _weekLabel(key) { const m = /^(\d{4})-W(\d+)$/.exec(key); return m ? `KW ${Number(m[2])}/${m[1]}` : key; }
+
+  _euro(v) { return (Math.round(v * 100) / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" }); }
+  _parseEuro(t) { const v = Number(String(t || "").replace(/\s|€/g, "").replace(/\./g, "").replace(",", ".")); return isFinite(v) ? Math.round(v * 100) / 100 : NaN; }
+
+  async _loadLedger(force) {
+    if (!this._hass || !this._hass.callWS) return;
+    this._ledger = this._ledger || {};
+    this._ledgerSeen = this._ledgerSeen || {};
+    if (this._ledgerBusy) { if (force) this._ledgerAgain = true; return; }
+    this._ledgerBusy = true;
+    let changed = false;
+    for (const k of this._kids()) {
+      const st = this._hass.states[k.list];
+      const stamp = st ? st.last_updated : "";
+      if (!force && this._ledger[k.list] && this._ledgerSeen[k.list] === stamp) continue;
+      this._ledgerSeen[k.list] = stamp;
+      try {
+        const res = await this._hass.callWS({ type: "todo/item/list", entity_id: k.list });
+        this._ledger[k.list] = (res.items || []).map((it) => {
+          let d = {};
+          try { d = JSON.parse(it.description || "{}"); } catch (_) { d = {}; }
+          return { uid: it.uid, summary: it.summary, ...d };
+        }).filter((x) => x.t);
+        changed = true;
+      } catch (err) {
+        console.error("Family App: Taschengeld laden fehlgeschlagen", err);
+        this._ledgerError = "Das Taschengeld konnte nicht geladen werden.";
+        changed = true;
+      }
+    }
+    this._ledgerBusy = false;
+    if (changed) this._queue();
+    if (this._ledgerAgain) { this._ledgerAgain = false; await this._loadLedger(true); }
+  }
+
+  // Salden aus den Buchungen: Wochen + Korrekturen → „Bei den Eltern“; Auszahlen schiebt ins Portemonnaie
+  _balances(items) {
+    let eltern = 0, porte = 0;
+    for (const x of items) {
+      const b = Number(x.b) || 0;
+      if (x.t === "woche") eltern += b;
+      else if (x.t === "auszahlen") { eltern -= b; porte += b; }
+      else if (x.t === "ausgabe") porte -= b;
+      else if (x.t === "geschenk") porte += b;
+      else if (x.t === "korrektur") { if (x.z === "portemonnaie") porte += b; else eltern += b; }
+    }
+    return { eltern: Math.round(eltern * 100) / 100, porte: Math.round(porte * 100) / 100 };
+  }
+
+  _openWeeks(items) {
+    const start = this._isoMonday(this._allowCfg().start || "2027-W01");
+    if (!start) return [];
+    const done = new Set(items.filter((x) => x.t === "woche").map((x) => x.w));
+    const out = [];
+    const thisMon = this._dayBounds(-((new Date().getDay() + 6) % 7));
+    for (let d = new Date(start); d <= thisMon && out.length < 200; d.setDate(d.getDate() + 7)) {
+      const key = this._isoKey(d);
+      if (!done.has(key)) out.push(key);
+    }
+    return out.reverse();
+  }
+
+  _ymd(d) { const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
+
+  async _addBooking(kid, entry, summary) {
+    await this._hass.callService("todo", "add_item", { entity_id: kid.list, item: summary, description: JSON.stringify(entry) });
+    await this._loadLedger(true);
+  }
+
+  async _tickWeek(week) {
+    const kid = this._kidCfg();
+    if (!kid) return;
+    const amount = Number(kid.amount) || 0;
+    if (!window.confirm(`${this._weekLabel(week)} für ${kid.name} abhaken? ${this._euro(amount)} kommen zu „Bei den Eltern“.`)) return;
+    try {
+      await this._addBooking(kid, { t: "woche", w: week, b: amount, d: this._ymd(new Date()) }, `${this._weekLabel(week)} · Taschengeld · ${this._euro(amount)}`);
+    } catch (err) { console.error(err); window.alert("Das hat nicht geklappt."); }
+  }
+
+  _openBooking(type) {
+    const kid = this._kidCfg();
+    if (!kid) return;
+    const bal = this._balances((this._ledger || {})[kid.list] || []);
+    this._sheet = { kind: "book", type, kid: kid.name, preset: type === "auszahlen" && bal.eltern > 0 ? String(bal.eltern).replace(".", ",") : "" };
+    this._formOpen = false;
+    this._render();
+    this._formOpen = true;
+    const f = this.shadowRoot.querySelector("#bk-amount");
+    if (f) { try { f.focus(); } catch (_) {} }
+  }
+
+  _closeForm() { this._formOpen = false; this._sheet = null; this._queue(); }
+
+  async _saveBooking() {
+    const kid = this._kidCfg();
+    const sh = this._sheet;
+    if (!kid || !sh) return;
+    const root = this.shadowRoot;
+    let amount = this._parseEuro(root.querySelector("#bk-amount").value);
+    const text = (root.querySelector("#bk-text") || {}).value || "";
+    const err = root.querySelector(".formerr");
+    if (!(amount > 0)) { if (err) err.textContent = "Bitte einen Betrag über 0 eingeben."; return; }
+    const entry = { t: sh.type, b: amount, d: this._ymd(new Date()) };
+    let label = { auszahlen: "Ausgezahlt", ausgabe: "Ausgabe", geschenk: "Geschenk", korrektur: "Korrektur" }[sh.type];
+    if (sh.type === "korrektur") {
+      entry.z = root.querySelector("#bk-pot").value;
+      if (root.querySelector("#bk-sign").value === "minus") entry.b = -amount;
+    }
+    if (text) entry.x = text;
+    const sign = ["auszahlen", "ausgabe"].includes(sh.type) || entry.b < 0 ? "−" : "+";
+    try {
+      this._formOpen = false;
+      this._sheet = null;
+      this._queue();
+      await this._addBooking(kid, entry, `${label}${text ? ": " + text : ""} · ${sign}${this._euro(Math.abs(entry.b))}`);
+    } catch (e) { console.error(e); window.alert("Die Buchung konnte nicht gespeichert werden."); }
+  }
+
+  async _deleteBooking(uid) {
+    const kid = this._kidCfg();
+    if (!kid || !uid) return;
+    const item = ((this._ledger || {})[kid.list] || []).find((x) => x.uid === uid);
+    if (!window.confirm(`Buchung löschen?\n${item ? item.summary : ""}`)) return;
+    try {
+      await this._hass.callService("todo", "remove_item", { entity_id: kid.list, item: uid });
+      await this._loadLedger(true);
+    } catch (e) { console.error(e); window.alert("Die Buchung konnte nicht gelöscht werden."); }
+  }
+
+  _bookingSheet() {
+    const sh = this._sheet;
+    const titles = { auszahlen: "Auszahlen", ausgabe: "Ausgabe", geschenk: "Geschenk", korrektur: "Korrektur" };
+    const hints = {
+      auszahlen: "Bargeld geht von „Bei den Eltern“ ins Portemonnaie.",
+      ausgabe: "Geld, das aus dem Portemonnaie ausgegeben wurde.",
+      geschenk: "Geld, das dazukommt, zum Beispiel von Oma.",
+      korrektur: "Zum Beispiel das Startguthaben oder ein Fehler.",
+    };
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(titles[sh.type])}">
+      <div class="sheet-head"><h3>${esc(titles[sh.type])} · ${esc(sh.kid)}</h3><button class="close" data-act="bookcancel">Abbrechen</button></div>
+      <div class="form">
+        <div class="s">${esc(hints[sh.type])}</div>
+        ${sh.type === "korrektur" ? `<label>Topf<select id="bk-pot"><option value="eltern">Bei den Eltern</option><option value="portemonnaie">Portemonnaie</option></select></label>
+          <label>Richtung<select id="bk-sign"><option value="plus">dazu (+)</option><option value="minus">weg (−)</option></select></label>` : ""}
+        <label>Betrag in €<input id="bk-amount" inputmode="decimal" autocomplete="off" placeholder="z. B. 4,50" value="${esc(sh.preset)}"></label>
+        <label>Wofür (optional)<input id="bk-text" autocomplete="off" placeholder="${sh.type === "ausgabe" ? "z. B. Pokémon-Karten" : sh.type === "geschenk" ? "z. B. von Oma" : ""}"></label>
+        <div class="formerr"></div>
+        <button class="savebtn" data-act="booksave">Speichern</button>
+      </div></div></div>`;
+  }
+
+  _taschengeld() {
+    const kids = this._kids();
+    if (!kids.length) return `<header><div><h1>Taschengeld</h1></div></header><div class="empty">Noch nicht eingerichtet.</div>`;
+    const kid = this._kidCfg();
+    this._kid = kid.name;
+    const items = ((this._ledger || {})[kid.list]) || null;
+    this._loadLedger();   // lädt nur neu, wenn sich die Liste in HA geändert hat
+    const list = items || [];
+    const bal = this._balances(list);
+    const weeks = this._openWeeks(list);
+    const start = this._isoMonday(this._allowCfg().start || "2027-W01");
+    const notYet = start && start > new Date();
+    const color = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches && kid.color_dark) || kid.color || "var(--fa-accent)";
+    const done = list.filter((x) => x.t === "woche").length;
+    const book = list.map((x, i) => ({ x, i })).sort((a, b) => String(b.x.d || "").localeCompare(String(a.x.d || "")) || b.i - a.i).map((o) => o.x).slice(0, 30);
+    const fmtD = (d) => { const x = d ? new Date(d + "T00:00:00") : null; return x ? x.toLocaleDateString("de-DE", { day: "numeric", month: "short" }) : ""; };
+    const amt = (x) => {
+      const b = Number(x.b) || 0;
+      const neg = x.t === "ausgabe" || x.t === "auszahlen" || b < 0;
+      return `${neg ? "−" : "+"}${this._euro(Math.abs(b))}`;
+    };
+    const tag = { woche: "Woche", auszahlen: "Ausgezahlt", ausgabe: "Ausgabe", geschenk: "Geschenk", korrektur: "Korrektur" };
+
+    return `
+      <header class="dayhead"><div><div class="datehead"><button class="backlink" data-act="module" data-m="">‹ Mehr</button></div><h1>Taschengeld</h1></div></header>
+      <div class="fchips">${kids.map((k) => `<button class="fchip ${k.name === kid.name ? "sel" : ""}" data-act="kid" data-k="${esc(k.name)}">${esc(k.name)}</button>`).join("")}</div>
+      <div class="pots" style="--pc:${esc(color)}">
+        <div class="pot"><div class="s">Bei den Eltern</div><div class="big">${this._euro(bal.eltern)}</div><div class="s">${esc(this._euro(Number(kid.amount) || 0))} pro Woche</div></div>
+        <div class="pot"><div class="s">Portemonnaie</div><div class="big">${this._euro(bal.porte)}</div><div class="s">so viel sollte in der Kasse sein</div></div>
+      </div>
+      <div class="actions">
+        <button class="actbtn" data-act="book" data-t="auszahlen">Auszahlen</button>
+        <button class="actbtn" data-act="book" data-t="ausgabe">Ausgabe</button>
+        <button class="actbtn" data-act="book" data-t="geschenk">Geschenk</button>
+        <button class="actbtn ghost" data-act="book" data-t="korrektur">Korrektur</button>
+      </div>
+      <div class="cols">
+        <section><h2>Wochen zum Abhaken</h2>
+          <div class="list">${notYet ? `<div class="empty">Die Wochenliste startet mit ${esc(this._weekLabel(this._allowCfg().start || "2027-W01"))} (ab ${start.toLocaleDateString("de-DE", { day: "numeric", month: "long" })}).</div>`
+            : weeks.length ? weeks.map((w) => `<div class="row"><div class="t"><div class="n">${esc(this._weekLabel(w))}</div><div class="s">${esc(this._euro(Number(kid.amount) || 0))}</div></div>
+                <button class="tick" data-act="tickweek" data-w="${esc(w)}">Abhaken</button></div>`).join("")
+            : '<div class="empty">Alle Wochen sind abgehakt.</div>'}</div>
+          ${done ? `<div class="hint">${done} ${done === 1 ? "Woche" : "Wochen"} schon abgehakt</div>` : ""}</section>
+        <section><h2>Buchungen</h2>
+          <div class="list">${book.length ? book.map((x) => `<div class="row"><div class="t"><div class="n">${esc(x.t === "woche" ? this._weekLabel(x.w) : (x.x || tag[x.t]))}</div>
+              <div class="s">${esc(fmtD(x.d))} · ${esc(tag[x.t] || "")}${x.t === "korrektur" ? (x.z === "portemonnaie" ? " Portemonnaie" : " Eltern") : ""}</div></div>
+              <div class="val sm">${amt(x)}</div><button class="del" data-act="bookdel" data-uid="${esc(x.uid)}" aria-label="Buchung löschen">×</button></div>`).join("")
+            : '<div class="empty">Noch keine Buchungen.</div>'}</div></section>
+      </div>
+      ${this._ledgerError ? `<div class="err">${esc(this._ledgerError)}</div>` : ""}
+      ${this._sheet && this._sheet.kind === "book" ? this._bookingSheet() : ""}
+      <div class="ver">Family App ${VERSION}</div>`;
   }
 
   /* ---------- Seite „Woche“ ---------- */
@@ -1019,7 +1303,7 @@ class FamilyAppPanel extends HTMLElement {
       <div class="${narrow ? "narrow" : "wide"}" lang="de">
         <div class="app ${this._style}">
           ${this._nav()}
-          <main>${this._page === "heute" ? this._heute() : this._page === "woche" ? this._woche() : this._zuhause()}</main>
+          <main>${this._page === "heute" ? this._heute() : this._page === "woche" ? this._woche() : this._page === "mehr" ? this._mehr() : this._zuhause()}</main>
           ${this._sheetHtml()}
         </div>
       </div>`;

@@ -34,6 +34,11 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Nannys farbig, „Nanny offen“ an Tagen ohne Betreuung (nicht an Feiertagen, nicht rückwirkend)
 - „Zu klären“: fehlende Betreuung mit einem Tipp eintragen (Nanny wählen → Termin im Familienkalender) oder „Keine“ (0.5.1)
 
+**0.6.0 – Seite „Mehr“ mit Taschengeld**
+- Je Kind zwei Töpfe: „Bei den Eltern“ (abgehakte Wochen) und „Portemonnaie“ (Bargeld)
+- Wochen abhaken, Auszahlen, Ausgabe, Geschenk, Korrektur; jede Buchung mit Datum, löschbar
+- Buchungen liegen in HA-To-do-Listen (Integration „Lokale To-do-Listen“), eine je Kind
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
@@ -54,6 +59,10 @@ nanny:
 reminders:
   - { match: Putzfrau, text: Bargeld bereitlegen, icon: "💶" }
 holidays: calendar.feiertage     # an Feiertagen keine Betreuung anmahnen
+allowance:
+  start: 2027-W01                # erste Woche der Wochenliste (ISO-Woche)
+  kids:
+    - { name: Kind, list: todo.taschengeld_kind, amount: 3, color: "#1f8a7a" }
 household_color: "#8a6a3a"     # Farbe für Haushaltstermine in der Woche
 ```
 
