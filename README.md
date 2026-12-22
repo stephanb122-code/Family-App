@@ -39,6 +39,9 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Wochen abhaken, Auszahlen, Ausgabe, Geschenk, Korrektur; jede Buchung mit Datum, löschbar
 - Buchungen liegen in HA-To-do-Listen (Integration „Lokale To-do-Listen“), eine je Kind
 
+**0.7.0 – Modus-Schalter**
+- Unter „Zuhause“: Schalter wie Urlaubsmodus und „Jemand ist da“, Hinweis bei „Niemand zu Hause“
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
@@ -64,6 +67,9 @@ allowance:
   kids:
     - { name: Kind, list: todo.taschengeld_kind, amount: 3, color: "#1f8a7a" }
 household_color: "#8a6a3a"     # Farbe für Haushaltstermine in der Woche
+modes:                           # Schalter unter „Zuhause → Modus“
+  - { entity: input_boolean.urlaubsmodus, name: Urlaubsmodus }
+away_entity: input_boolean.niemand_zu_hause   # Hinweis „Niemand zu Hause“
 ```
 
 ## Einbau

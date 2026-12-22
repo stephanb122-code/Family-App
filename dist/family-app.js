@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -120,6 +120,8 @@ const BASE_CSS = `
   .val { width:62px; text-align:center; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
   .info { margin-top:12px; background:var(--fa-info); border-radius:12px; padding:10px 14px; font-size:13px; color:var(--fa-mute); }
   .empty { color:var(--fa-mute); font-size:14px; padding:14px; }
+  .modes { margin-top:20px; }
+  .modes .info { margin:0 0 10px; }
   .ver { color:var(--fa-mute); font-size:11px; margin-top:28px; opacity:.7; }
   /* Heute */
   .datehead { font-size:13px; font-weight:600; color:var(--fa-mute); text-transform:uppercase; letter-spacing:.04em; }
@@ -396,7 +398,7 @@ class FamilyAppPanel extends HTMLElement {
         const area = this._areaOf(id);
         return {
           id,
-          name: area ? this._areaName(area) : st.attributes.friendly_name || id,
+          name: area ? this._areaName(area) : String(st.attributes.friendly_name || id).replace(/^Heizung\s+/i, ""),
           cur: st.attributes.current_temperature,
           target: this._pendingTemp[id] != null ? this._pendingTemp[id] : st.attributes.temperature,
           step: st.attributes.target_temp_step || 0.5,
@@ -438,6 +440,7 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "close") { this._sheet = null; this._queue(); }
     else if (act === "scrim") { if (e.target === el) { this._formOpen = false; this._sheet = null; this._queue(); } }
     else if (act === "lamp") this._toggleLamp(el.dataset.id);
+    else if (act === "mode") this._toggleMode(el.dataset.id);
     else if (act === "temp") this._stepTemp(el.dataset.id, Number(el.dataset.dir));
     else if (act === "alloff") this._allOff();
     else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; this._queue(); }
@@ -1283,9 +1286,31 @@ class FamilyAppPanel extends HTMLElement {
         <section><h2>Licht</h2><div class="tiles">${tiles}</div>
           <div class="hint">Kurz tippen: an/aus · lange drücken: Helligkeit und einzelne Lampen</div></section>
         <section><h2>Heizung</h2><div class="list">${rows}</div>
-          ${anyHome ? "" : '<div class="info">Niemand zu Hause.</div>'}</section>
+          ${anyHome || this._cfg().away_entity ? "" : '<div class="info">Niemand zu Hause.</div>'}
+          ${this._modesHtml()}</section>
       </div>
       <div class="ver">Family App ${VERSION}</div>`;
+  }
+
+  async _toggleMode(id) {
+    const st = this._hass.states[id];
+    if (!st) return;
+    try { await this._hass.callService("input_boolean", st.state === "on" ? "turn_off" : "turn_on", { entity_id: id }); }
+    catch (err) { console.error("Family App: Schalter fehlgeschlagen", err); }
+  }
+
+  _modesHtml() {
+    // Schalter wie Urlaubsmodus oder „Jemand ist da“ (Einstellung „modes“)
+    const modes = (this._cfg().modes || []).filter((m) => this._hass.states[m.entity]);
+    const status = this._cfg().away_entity && this._hass.states[this._cfg().away_entity];
+    if (!modes.length && !status) return "";
+    const rows = modes.map((m) => {
+      const on = this._hass.states[m.entity].state === "on";
+      return `<div class="row"><div class="t"><div class="n">${esc(m.name || this._hass.states[m.entity].attributes.friendly_name)}</div>${m.hint ? `<div class="s">${esc(m.hint)}</div>` : ""}</div>
+        <button class="sw ${on ? "on" : ""}" data-act="mode" data-id="${esc(m.entity)}" role="switch" aria-checked="${on}" aria-label="${esc(m.name || "")}"></button></div>`;
+    }).join("");
+    const away = status && status.state === "on";
+    return `<section class="modes"><h2>Modus</h2>${away ? '<div class="info">Niemand zu Hause: Licht aus, Heizung abgesenkt.</div>' : ""}<div class="list">${rows}</div></section>`;
   }
 
   _render() {
