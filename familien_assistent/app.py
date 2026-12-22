@@ -24,7 +24,7 @@ from pathlib import Path
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 MEDIA_ROOT = Path("/media")
