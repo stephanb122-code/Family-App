@@ -19,6 +19,30 @@ kommen zur Laufzeit aus Home Assistant.
 
 Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 
+**0.3.0 – Seite „Heute“**
+- Termine von heute je Person aus den Kalendern, Filter je Person
+- Familientermine, die mit einem Namen beginnen (z. B. „Mara Gesang“), erscheinen bei dieser Person
+- Betreuung: Termine, die mit „Nanny“ beginnen, als eigene Karte, Farbe je Nanny
+- Hinweise am Vortag, z. B. „Morgen Putzfrau · Bargeld bereitlegen“
+
+## Einstellungen
+
+Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
+
+```yaml
+type: custom:family-app-card
+start_page: heute
+people:
+  - { name: Familie, calendar: calendar.familie, color: "#34558b", family: true }
+  - { name: Kind, calendar: calendar.kind, color: "#c2456b", color_dark: "#f08aa8" }
+  - { name: Partner }            # ohne Kalender: wird am Namen erkannt, sobald es ihn gibt
+nanny:
+  prefix: Nanny
+  colors: { Anna: "#5e4a9c" }
+reminders:
+  - { match: Putzfrau, text: Bargeld bereitlegen, icon: "💶" }
+```
+
 ## Einbau
 
 1. Im Marketplace (früher HACS) dieses Repository als eigenes Repository vom Typ
