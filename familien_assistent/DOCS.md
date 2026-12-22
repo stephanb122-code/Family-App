@@ -12,3 +12,8 @@ erst, wenn jemand in der App auf „Übernehmen“ tippt.
 - **ki_entity**: die AI-Task-Entität von Claude
 - **personen**: `Name=calendar.entität` je Person, z. B. `Familie=calendar.familie`
 - **ablage**: Ordner unter `/media` für die Originale
+
+
+## Änderungen
+
+- **0.2.0:** Getippter oder diktierter Text aus der App; Push auch, wenn nichts gefunden wurde; einheitliche Titel (orientiert sich an den vorhandenen Kalendereinträgen)

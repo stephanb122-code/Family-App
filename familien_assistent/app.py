@@ -1,6 +1,6 @@
 """Familien-Assistent – HA-App (Add-on)
 
-Nimmt Fotos und PDFs aus der Familien-App (über Ingress) und Mails aus dem
+Nimmt Fotos, PDFs und getippte Texte aus der Familien-App (über Ingress) und Mails aus dem
 Postfach des Assistenten an, lässt sie über die AI-Task-Funktion von Home
 Assistant (Claude) auswerten und legt Vorschläge in einer To-do-Liste ab.
 Nichts wird ohne Bestätigung in der App eingetragen.
@@ -24,7 +24,7 @@ from pathlib import Path
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 MEDIA_ROOT = Path("/media")
@@ -66,6 +66,7 @@ class Assistent:
         self.status = load_status()
         self.session = None
         self.lock = asyncio.Lock()
+        self._titel_cache = (0, [])
 
     # ---------- Home Assistant ----------
     async def ha(self, method, path, payload=None):
@@ -94,6 +95,7 @@ class Assistent:
             "vorschlaege_gesamt": st.get("vorschlaege", 0),
             "letzter_fehler": st.get("letzter_fehler"),
             "letzter_fehler_zeit": st.get("letzter_fehler_zeit"),
+            "letztes_ergebnis": st.get("letztes_ergebnis"),
         }
         state = "fehler" if st.get("fehler_aktiv") else "ok"
         try:
@@ -121,7 +123,30 @@ class Assistent:
                 out.append((name.strip(), cal.strip()))
         return out
 
-    def prompt(self, quelle, text=None):
+    async def bekannte_titel(self):
+        """Titel der Termine aus den Kalendern (60 Tage zurück, 120 voraus), damit neue Einträge gleich heißen."""
+        now = dt.datetime.now().timestamp()
+        if now - self._titel_cache[0] < 1800:
+            return self._titel_cache[1]
+        start = (dt.date.today() - dt.timedelta(days=60)).isoformat() + "T00:00:00"
+        ende = (dt.date.today() + dt.timedelta(days=120)).isoformat() + "T00:00:00"
+        seen, out = set(), []
+        for cal in dict.fromkeys(c for _, c in self.people()):
+            try:
+                evs = await self.ha("GET", f"/calendars/{cal}?start={start}&end={ende}") or []
+            except Exception as err:
+                log.info("Kalender %s nicht gelesen: %s", cal, err)
+                continue
+            for e in evs:
+                t = re.sub(r"^\s*\w+:\s+", "", (e.get("summary") or "")).strip()
+                if t and len(t) <= 60 and t.lower() not in seen:
+                    seen.add(t.lower())
+                    out.append(t)
+        out = out[:120]
+        self._titel_cache = (now, out)
+        return out
+
+    def prompt(self, quelle, text=None, titel=None):
         heute = dt.date.today()
         namen = ", ".join(n for n, _ in self.people()) or "Familie"
         teile = [
@@ -138,12 +163,20 @@ class Assistent:
             "- 'einpacken': Dinge, die mitgebracht oder mitgegeben werden sollen (z. B. Laterne, Sportzeug, 5 Euro).",
             "- Aufgaben sind Dinge zum Erledigen mit Frist (Formular unterschreiben, Geld überweisen); 'faellig' als JJJJ-MM-TT.",
             "- 'erinnerung': kurzer Hinweis, falls am Vortag an etwas gedacht werden muss, sonst null.",
-            "- Titel kurz und auf Deutsch, ohne Personennamen am Anfang.",
+            "Einheitliche Einträge (wichtig):",
+            "- Titel = Art des Termins in 1 bis 4 Wörtern, normale deutsche Schreibweise, z. B. 'Zahnarzt', 'Elternabend 3b', 'Fußball-Training', 'Geburtstag Oma Inge'.",
+            "- Keine Personennamen der Familie, kein Datum, keine Uhrzeit, kein Ort und keine Wörter wie 'Termin' im Titel.",
+            "- Den Ort ins Feld 'ort', Details (Raum, Ansprechpartner, Kosten) ins Feld 'notiz'.",
+            "- Aufgaben beginnen mit einem Verb im Infinitiv am Ende, z. B. 'Rückmeldezettel abgeben', '5 Euro Klassenkasse mitgeben'.",
+            "- Betrifft etwas mehrere Kinder einzeln, mache je Person einen Eintrag.",
             "Antworte ausschließlich mit JSON in genau dieser Form, ohne weiteren Text:",
             '{"zusammenfassung": "ein Satz", "vorschlaege": [{"typ": "termin", "titel": "", "person": "", '
             '"start": "", "ende": "", "ganztaegig": false, "ort": "", "einpacken": [], "erinnerung": null, '
             '"notiz": ""}, {"typ": "aufgabe", "titel": "", "person": "", "faellig": "", "notiz": ""}]}',
         ]
+        if titel:
+            teile.append("Bekannte Titel aus dem Kalender. Gibt es dieselbe Art von Termin schon, übernimm genau diese Schreibweise: "
+                         + "; ".join(titel))
         if text:
             teile.append("Inhalt:\n" + text[:15000])
         return "\n".join(teile)
@@ -158,11 +191,13 @@ class Assistent:
         return json.loads(m.group(0))
 
     async def auswerten(self, quelle, media_ids=None, text=None, datei=None):
+        """Wertet aus und gibt (Anzahl Vorschläge, Zusammenfassung) zurück; bei Fehler (-1, Meldung)."""
         async with self.lock:
+            titel = await self.bekannte_titel()
             data = {
                 "entity_id": self.opt.get("ki_entity"),
                 "task_name": "Familien-Assistent",
-                "instructions": self.prompt(quelle, text),
+                "instructions": self.prompt(quelle, text, titel),
             }
             if media_ids:
                 data["attachments"] = [{"media_content_id": mid, "media_content_type": mt} for mid, mt in media_ids]
@@ -173,7 +208,7 @@ class Assistent:
             except Exception as err:
                 self.error(f"Auswertung fehlgeschlagen ({quelle}): {err}")
                 await self.publish_status()
-                return 0
+                return -1, str(err)[:200]
             vorschlaege = result.get("vorschlaege") or []
             n = 0
             for v in vorschlaege:
@@ -185,20 +220,26 @@ class Assistent:
             month = dt.date.today().strftime("%Y-%m")
             self.status.setdefault("monate", {})[month] = self.status.get("monate", {}).get(month, 0) + 1
             self.status["vorschlaege"] = self.status.get("vorschlaege", 0) + n
-            self.status["letzte_auswertung"] = dt.datetime.now().isoformat(timespec="seconds")
+            zus = (result.get("zusammenfassung") or "").strip()[:200]
+            jetzt = dt.datetime.now().isoformat(timespec="seconds")
+            self.status["letzte_auswertung"] = jetzt
+            self.status["letztes_ergebnis"] = {"zeit": jetzt, "quelle": quelle[:120], "anzahl": n, "zusammenfassung": zus}
             self.ok()
             await self.publish_status()
-            if n and self.opt.get("benachrichtigung"):
+            if self.opt.get("benachrichtigung"):
+                if n:
+                    title = "Neue Vorschläge vom Assistenten"
+                    msg = f"{n} Vorschlag{'' if n == 1 else 'e'} aus {quelle}. Bitte in der App unter „Assistent“ prüfen."
+                else:
+                    title = "Assistent: nichts gefunden"
+                    msg = f"Gelesen: {zus or quelle} – kein Termin und keine Aufgabe gefunden."
                 try:
                     script = self.opt["benachrichtigung"].split(".", 1)[-1]
-                    await self.service("script", script, {
-                        "title": "Neue Vorschläge vom Assistenten",
-                        "message": f"{n} Vorschlag{'' if n == 1 else 'e'} aus {quelle}. Bitte in der App unter „Assistent“ prüfen.",
-                    })
+                    await self.service("script", script, {"title": title, "message": msg})
                 except Exception as err:
                     log.warning("Benachrichtigung fehlgeschlagen: %s", err)
             log.info("%s: %d Vorschläge", quelle, n)
-            return n
+            return n, zus
 
     async def ablegen(self, v, quelle, datei, zusammenfassung):
         typ = (v.get("typ") or "termin").lower()
@@ -350,6 +391,20 @@ Letzter Fehler: {st.get('letzter_fehler') or '–'}</p>
         asyncio.create_task(self.auswerten(quelle, [(mid, mime)], text=notiz or None, datei=rel))
         return web.json_response({"ok": True, "datei": rel})
 
+    async def handle_text(self, request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        text = str(body.get("text") or "").strip()[:4000]
+        if not text:
+            return web.json_response({"ok": False, "fehler": "Kein Text"}, status=400)
+        user = request.headers.get("X-Remote-User-Display-Name") or request.headers.get("X-Remote-User-Name") or "App"
+        n, zus = await self.auswerten(f"Eingabe von {user}"[:200], None, text=text)
+        if n < 0:
+            return web.json_response({"ok": False, "fehler": "Auswertung fehlgeschlagen: " + zus}, status=502)
+        return web.json_response({"ok": True, "anzahl": n, "zusammenfassung": zus})
+
     async def run(self):
         self.session = ClientSession(timeout=ClientTimeout(total=180))
         await self.publish_status()
@@ -357,6 +412,7 @@ Letzter Fehler: {st.get('letzter_fehler') or '–'}</p>
         app.router.add_get("/", self.handle_index)
         app.router.add_get("/status", self.handle_status)
         app.router.add_post("/upload", self.handle_upload)
+        app.router.add_post("/text", self.handle_text)
         runner = web.AppRunner(app)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", 8099).start()

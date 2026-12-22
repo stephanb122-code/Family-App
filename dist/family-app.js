@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.9.1";
+const VERSION = "0.10.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -136,6 +136,9 @@ const BASE_CSS = `
   @media (prefers-color-scheme: dark) { .todaybtn { color:#0f141b; } }
   /* Assistent */
   .uplrow { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:520px; }
+  .txtbox { display:flex; gap:10px; align-items:stretch; max-width:720px; margin-bottom:14px; }
+  .txtbox textarea { flex:1; min-width:0; border:1px solid var(--fa-line); border-radius:14px; padding:12px 14px; font:inherit; font-size:15px; background:var(--fa-card); color:inherit; resize:vertical; min-height:52px; }
+  .txtbox .uplbtn { flex:0 0 auto; padding:0 18px; }
   .uplbtn { border:0; border-radius:16px; padding:16px 12px; font-size:16px; font-weight:600; background:var(--fa-card); }
   .vlist { display:flex; flex-direction:column; gap:10px; }
   .vcard { background:var(--fa-card); border-radius:16px; padding:14px; }
@@ -355,6 +358,12 @@ class FamilyAppPanel extends HTMLElement {
       if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) this._goDay(dx < 0 ? 1 : -1);
     }, { passive: true });
     root.addEventListener("change", (e) => this._onChange(e));
+    // Während im Textfeld getippt wird, nicht neu zeichnen (sonst gehen Text und Cursor verloren)
+    root.addEventListener("focusin", (e) => { if (e.target && e.target.id === "a-text") { clearTimeout(this._txtBlur); this._formOpen = true; } });
+    root.addEventListener("focusout", (e) => {
+      if (!e.target || e.target.id !== "a-text") return;
+      this._txtBlur = setTimeout(() => { if (this._formOpen && !this._sheet) { this._formOpen = false; if (this._dirty) { this._dirty = false; this._queue(); } } }, 400);
+    });
     window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this._sheet) { this._sheet = null; this._queue(); } });
   }
 
@@ -482,6 +491,7 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "day") this._goDay(Number(el.dataset.d));
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
     else if (act === "upl") this._pickFiles(el.dataset.k);
+    else if (act === "asend") this._sendText();
     else if (act === "vtake") this._takeProposal(el.dataset.uid);
     else if (act === "vdrop") this._dropProposal(el.dataset.uid);
     else if (act === "vedit") this._editProposal(el.dataset.uid);
@@ -520,6 +530,7 @@ class FamilyAppPanel extends HTMLElement {
   _cancelHold() { clearTimeout(this._holdTimer); this._downAt = null; }
 
   _onInput(e) {
+    if (e.target && e.target.id === "a-text") { this._aText = e.target.value; return; }
     const r = e.target.closest("input[type=range]");
     if (!r) return;
     this._dragging = true;
@@ -785,6 +796,36 @@ class FamilyAppPanel extends HTMLElement {
     } catch (_) { return file; }
   }
 
+  async _sendText() {
+    const ta = this.shadowRoot.querySelector("#a-text");
+    const text = ((ta && ta.value) || this._aText || "").trim();
+    if (!text || this._aSending) return;
+    this._aText = text;
+    this._aSending = true;
+    this._formOpen = false;
+    FA_UPL.msg = "Der Assistent liest …";
+    FA_UPL.err = null;
+    this._queue();
+    try {
+      const base = await this._ingressUrl();
+      const r = await fetch(base.replace(/\/$/, "") + "/text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), credentials: "same-origin" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.fehler || "Senden fehlgeschlagen (" + r.status + ")");
+      if (j.anzahl > 0) {
+        FA_UPL.msg = `Verstanden: ${j.anzahl === 1 ? "1 Vorschlag" : j.anzahl + " Vorschläge"} unten zum Prüfen.`;
+        this._aText = "";
+      } else FA_UPL.msg = `Nichts zum Eintragen gefunden${j.zusammenfassung ? ": " + j.zusammenfassung : ""}. Schreib es ruhig etwas genauer.`;
+      await this._loadAssist(true);
+    } catch (err) {
+      console.error("Family App: Text senden fehlgeschlagen", err);
+      FA_UPL.msg = null;
+      FA_UPL.err = String(err.message || err);
+    }
+    this._aSending = false;
+    faAll((el) => el._queue());
+    this._queue();
+  }
+
   _pickFiles(kind) {
     faSaveNav("assistent", null);
     const inp = document.createElement("input");
@@ -991,12 +1032,18 @@ class FamilyAppPanel extends HTMLElement {
     }).join("") : `<div class="empty">Keine offenen Aufgaben.</div>`;
 
     return `
-      <header><div><h1>Assistent</h1><div class="sub">Fotos, PDFs oder Mails an den Assistenten – du bestätigst, was eingetragen wird.</div></div></header>
+      <header><div><h1>Assistent</h1><div class="sub">Foto, PDF, Text oder Mail an den Assistenten – du bestätigst, was eingetragen wird.</div></div></header>
       <div class="uplrow">
         <button class="uplbtn" data-act="upl" data-k="foto">📷 Foto</button>
         <button class="uplbtn" data-act="upl" data-k="datei">📄 Datei / PDF</button>
       </div>
-      ${FA_UPL.msg ? `<div class="info">${esc(FA_UPL.msg)}</div>` : ""}
+      <div class="txtbox"><textarea id="a-text" rows="2" placeholder="Was soll ich eintragen? z. B. „Mara hat am 14.1. um 15 Uhr Zahnarzt“ – tippen oder per Mikrofon diktieren">${esc(this._aText || "")}</textarea>
+        <button class="uplbtn" data-act="asend" ${this._aSending ? "disabled" : ""}>${this._aSending ? "Lese …" : "Senden"}</button></div>
+      ${FA_UPL.msg ? `<div class="info">${esc(FA_UPL.msg)}</div>` : (() => {
+        const le = st && st.attributes && st.attributes.letztes_ergebnis;
+        if (!le || le.anzahl > 0 || this._hoursSince(le.zeit) > 2) return "";
+        return `<div class="info">Zuletzt gelesen (${esc(this._ago(le.zeit))}): ${esc(le.zusammenfassung || le.quelle)} – nichts zum Eintragen gefunden.</div>`;
+      })()}
       ${FA_UPL.err ? `<div class="err">${esc(FA_UPL.err)}</div>` : ""}
       <div class="cols">
         <section><h2>Vorschläge prüfen${props.length ? " · " + props.length : ""}</h2><div class="vlist">${cards}</div></section>

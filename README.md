@@ -55,6 +55,10 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Die Dateiauswahl liegt jetzt außerhalb der Karte und geht beim Neuzeichnen nicht mehr verloren
 - Die App merkt sich die zuletzt offene Seite (15 Minuten), damit sie nach Kamera oder Dateiauswahl nicht auf die Startseite springt
 
+**0.10.0 – Text und Diktat für den Assistenten**
+- Eingabefeld „Was soll ich eintragen?“ auf der Seite „Assistent“ (tippen oder per Tastatur-Mikrofon diktieren)
+- Hinweis, wenn der Assistent nichts zum Eintragen gefunden hat (dazu Dienst ab 0.2.0)
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
