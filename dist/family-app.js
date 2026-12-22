@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -124,6 +124,14 @@ const BASE_CSS = `
   /* Heute */
   .datehead { font-size:13px; font-weight:600; color:var(--fa-mute); text-transform:uppercase; letter-spacing:.04em; }
   .md .datehead { text-transform:none; letter-spacing:0; font-size:14px; font-weight:400; }
+  .dayhead { align-items:flex-end; flex-wrap:nowrap; }
+  .daynav { display:flex; gap:8px; align-items:center; flex:none; }
+  .arrow { width:40px; height:40px; border-radius:50%; border:0; background:var(--fa-card); font-size:24px; line-height:1;
+    display:flex; align-items:center; justify-content:center; padding-bottom:3px; }
+  .ios .arrow { color:var(--fa-accent); }
+  .md .arrow { background:var(--fa-btn); }
+  .todaybtn { border:0; border-radius:16px; padding:8px 14px; font-size:14px; font-weight:600; background:var(--fa-accent); color:#fff; }
+  @media (prefers-color-scheme: dark) { .todaybtn { color:#0f141b; } }
   .fchips { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 16px; }
   .fchip { border:0; border-radius:16px; padding:7px 14px; font-size:14px; background:var(--fa-card); }
   .fchip.sel { background:var(--fa-ink); color:var(--fa-bg); font-weight:600; }
@@ -218,6 +226,8 @@ class FamilyAppPanel extends HTMLElement {
     this._events = {};        // entity_id -> Liste der Termine (heute und morgen)
     this._evLoaded = 0;
     this._filter = "alle";
+    this._dayOffset = 0;      // 0 = heute, -1 = gestern, 1 = morgen …
+    this._loadedDays = {};    // Tag (YYYY-MM-DD) -> Zeitpunkt des Ladens
     this._pendingTemp = {};   // entity_id -> Wunschwert, solange noch nicht gesendet
     this._tempTimers = {};
     this._busy = {};          // area_id -> true, solange ein Schaltbefehl läuft
@@ -238,6 +248,18 @@ class FamilyAppPanel extends HTMLElement {
     });
     root.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-act=room]")) e.preventDefault(); });
     root.addEventListener("input", (e) => this._onInput(e));
+    // Wischen auf der Tagesansicht: links = nächster Tag, rechts = vorheriger
+    root.addEventListener("touchstart", (e) => {
+      if (this._page !== "heute" || this._sheet || e.touches.length !== 1) return;
+      this._swipe = [e.touches[0].clientX, e.touches[0].clientY];
+    }, { passive: true });
+    root.addEventListener("touchend", (e) => {
+      if (!this._swipe) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - this._swipe[0], dy = t.clientY - this._swipe[1];
+      this._swipe = null;
+      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) this._goDay(dx < 0 ? 1 : -1);
+    }, { passive: true });
     root.addEventListener("change", (e) => this._onChange(e));
     window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this._sheet) { this._sheet = null; this._queue(); } });
   }
@@ -359,7 +381,8 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "lamp") this._toggleLamp(el.dataset.id);
     else if (act === "temp") this._stepTemp(el.dataset.id, Number(el.dataset.dir));
     else if (act === "alloff") this._allOff();
-    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") this._loadEvents(); this._queue(); }
+    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } this._queue(); }
+    else if (act === "day") this._goDay(Number(el.dataset.d));
     else if (act === "filter") { this._filter = el.dataset.f; this._queue(); }
   }
 
@@ -552,23 +575,49 @@ class FamilyAppPanel extends HTMLElement {
     return d;
   }
 
+  _dayKey(offset) {
+    const d = this._dayBounds(offset);
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  }
+
+  // lädt den gewählten Tag und den Folgetag (für die Erinnerungen am Vortag)
   async _loadEvents(force) {
     if (!this._hass || !this._hass.callApi) return;
-    if (!force && Date.now() - this._evLoaded < 4 * 60 * 1000) return;
+    const off = this._dayOffset;
+    const fresh = (k) => this._loadedDays[k] && Date.now() - this._loadedDays[k] < 4 * 60 * 1000;
+    if (!force && fresh(this._dayKey(off)) && fresh(this._dayKey(off + 1))) return;
+    const keys = [this._dayKey(off), this._dayKey(off + 1)];
+    keys.forEach((k) => { this._loadedDays[k] = Date.now(); });
     this._evLoaded = Date.now();
-    const start = this._dayBounds(0).toISOString();
-    const end = this._dayBounds(2).toISOString();
+    const from = this._dayBounds(off), to = this._dayBounds(off + 2);
     const cals = this._people().map((p) => p.calendar).filter(Boolean);
     this._evError = null;
     await Promise.all(cals.map(async (id) => {
       try {
-        this._events[id] = await this._hass.callApi("GET", `calendars/${id}?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`);
+        const list = await this._hass.callApi("GET", `calendars/${id}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
+        // alte Einträge dieses Zeitraums ersetzen (so verschwinden auch gelöschte Termine)
+        const keep = (this._events[id] || []).filter((ev) => { const t = this._evTimes(ev); return !(t.s < to && t.e > from); });
+        this._events[id] = keep.concat(list || []);
       } catch (err) {
         console.error("Family App: Kalender laden fehlgeschlagen", id, err);
         this._evError = "Ein Kalender konnte nicht geladen werden.";
+        keys.forEach((k) => { delete this._loadedDays[k]; });
       }
     }));
     this._queue();
+  }
+
+  _goDay(delta) {
+    this._dayOffset = delta === 0 ? 0 : this._dayOffset + delta;
+    this._loadEvents();
+    this._queue();
+  }
+
+  _dayTitle(off) {
+    if (off === 0) return "Heute";
+    if (off === -1) return "Gestern";
+    if (off === 1) return "Morgen";
+    return this._dayBounds(off).toLocaleDateString("de-DE", { weekday: "long" });
   }
 
   _evTimes(ev) {
@@ -640,7 +689,7 @@ class FamilyAppPanel extends HTMLElement {
     return k ? colors[k] : "#7a62b8";
   }
 
-  _reminders(today, tomorrow) {
+  _reminders(today, tomorrow, isToday) {
     const rules = this._cfg().reminders || [];
     const out = [];
     for (const r of rules) {
@@ -649,19 +698,24 @@ class FamilyAppPanel extends HTMLElement {
       const find = (col) => col.all.find((i) => i.title.toLowerCase().includes(m));
       const tm = find(tomorrow);
       const td = find(today);
-      if (tm) out.push({ icon: r.icon || "💶", title: `Morgen ${tm.title}`, sub: `${this._fmtRange(tm.t)} · ${r.text || tm.desc}` });
-      else if (td) out.push({ icon: r.icon || "💶", title: `Heute ${td.title}`, sub: `${this._fmtRange(td.t)} · ${r.text || td.desc}` });
+      const nextLabel = isToday ? "Morgen" : this._dayBounds(this._dayOffset + 1).toLocaleDateString("de-DE", { weekday: "long" }) + ":";
+      if (tm) out.push({ icon: r.icon || "💶", title: `${nextLabel} ${tm.title}`, sub: `${this._fmtRange(tm.t)} · ${r.text || tm.desc}` });
+      else if (td) out.push({ icon: r.icon || "💶", title: `${isToday ? "Heute " : ""}${td.title}`, sub: `${this._fmtRange(td.t)} · ${r.text || td.desc}` });
     }
     return out;
   }
 
   _heute() {
-    if (!this._evLoaded) this._loadEvents();
+    const off = this._dayOffset;
+    if (!this._loadedDays[this._dayKey(off)]) this._loadEvents();
     const people = this._people();
     const now = new Date();
-    const today = this._collect(0);
-    const tomorrow = this._collect(1);
-    const date = now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+    const isToday = off === 0;
+    const today = this._collect(off);
+    const tomorrow = this._collect(off + 1);
+    const date = this._dayBounds(off).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+    const title = this._dayTitle(off);
+    const loading = !this._loadedDays[this._dayKey(off)];
     const f = this._filter;
     const kids = people.filter((p) => !p.family);
 
@@ -675,16 +729,16 @@ class FamilyAppPanel extends HTMLElement {
         <div><div class="n">Betreuung: ${esc(nm ? "Nanny " + nm : i.title)} · ${this._fmtRange(i.t)}</div>${i.desc ? `<div class="s">${esc(i.desc)}</div>` : ""}</div></div>`;
     }).join("");
 
-    const hints = this._reminders(today, tomorrow).map((h) =>
+    const hints = this._reminders(today, tomorrow, isToday).map((h) =>
       `<div class="hintcard"><div class="ic">${h.icon}</div><div><div class="n">${esc(h.title)}</div><div class="s">${esc(h.sub)}</div></div></div>`).join("");
 
     const shown = f === "alle" ? people : people.filter((p) => p.name === f);
     const sections = shown.map((p) => {
       const items = today.byPerson[p.name] || [];
       if (!items.length && (f === "alle")) return "";
-      const rows = items.length ? items.map((i) => `<div class="ev ${!i.t.allDay && i.t.e < now ? "past" : ""}"><div class="bar"></div>
+      const rows = items.length ? items.map((i) => `<div class="ev ${isToday && !i.t.allDay && i.t.e < now ? "past" : ""}"><div class="bar"></div>
           <div><div class="n">${esc(i.title)}</div><div class="s">${this._fmtRange(i.t)}${i.desc ? " · " + esc(i.desc) : ""}</div></div></div>`).join("")
-        : `<div class="empty">Heute keine Termine.</div>`;
+        : `<div class="empty">Keine Termine.</div>`;
       return `<section class="person" style="--pc:${esc(p.color)}"><h2>${esc(p.name)}</h2><div class="list">${rows}</div></section>`;
     }).join("");
 
@@ -692,11 +746,17 @@ class FamilyAppPanel extends HTMLElement {
     const anything = sections.trim() || nannyCards || hints;
 
     return `
-      <header><div><div class="datehead">${esc(date)}</div><h1>Heute</h1></div></header>
+      <header class="dayhead"><div><div class="datehead">${esc(date)}</div><h1>${esc(title)}</h1></div>
+        <div class="daynav">
+          ${isToday ? "" : '<button class="todaybtn" data-act="day" data-d="0">Heute</button>'}
+          <button class="arrow" data-act="day" data-d="-1" aria-label="Vorheriger Tag">‹</button>
+          <button class="arrow" data-act="day" data-d="1" aria-label="Nächster Tag">›</button>
+        </div></header>
       <div class="fchips">${chips}</div>
       ${nannyCards || hints ? `<div class="stack">${nannyCards}${hints}</div>` : ""}
       <div class="day">${sections}</div>
-      ${!anything && this._evLoaded ? '<div class="empty">Heute stehen keine Termine an.</div>' : ""}
+      ${!anything && !loading ? `<div class="empty">${isToday ? "Heute stehen" : "An diesem Tag stehen"} keine Termine an.</div>` : ""}
+      ${loading ? '<div class="empty">Lädt …</div>' : ""}
       ${this._evError ? `<div class="err">${esc(this._evError)}</div>` : ""}
       ${missing.length ? `<div class="hint">Noch kein Kalender verbunden: ${esc(missing.join(", "))}</div>` : ""}
       <div class="ver">Family App ${VERSION}</div>`;

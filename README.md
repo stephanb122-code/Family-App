@@ -25,6 +25,10 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Betreuung: Termine, die mit „Nanny“ beginnen, als eigene Karte, Farbe je Nanny
 - Hinweise am Vortag, z. B. „Morgen Putzfrau · Bargeld bereitlegen“
 
+**0.4.0 – Tagesansicht**
+- Pfeile ‹ › und Wischen blättern tageweise, Knopf „Heute“ springt zurück
+- Termine werden je Tag beim Blättern geladen
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
