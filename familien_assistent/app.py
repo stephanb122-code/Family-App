@@ -14,6 +14,7 @@ import datetime as dt
 import email
 import email.header
 import email.utils
+import html as htmllib
 import imaplib
 import json
 import logging
@@ -24,7 +25,7 @@ from pathlib import Path
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 MEDIA_ROOT = Path("/media")
@@ -37,6 +38,16 @@ WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samsta
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("familien_assistent")
+
+
+def html_to_text(raw):
+    """Einfacher HTML-zu-Text-Wandler für Mails, die nur als HTML kommen (z. B. GMX)."""
+    t = re.sub(r"(?is)<(script|style|head)[^>]*>.*?</\1>", " ", raw)
+    t = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>|</tr>|</h\d>", "\n", t)
+    t = re.sub(r"(?s)<[^>]+>", " ", t)
+    t = htmllib.unescape(t)
+    t = re.sub(r"[ \t\xa0]+", " ", t)
+    return re.sub(r"\n\s*\n+", "\n", t).strip()
 
 
 def load_options():
@@ -296,7 +307,7 @@ class Assistent:
                     log.info("Mail von unbekanntem Absender ignoriert")
                     box.store(num, "+FLAGS", "\\Seen")
                     continue
-                text, files = "", []
+                text, html_text, files = "", "", []
                 for part in msg.walk():
                     ctype = part.get_content_type()
                     disp = (part.get("Content-Disposition") or "").lower()
@@ -307,6 +318,12 @@ class Assistent:
                     elif ctype == "text/plain" and "attachment" not in disp and not text:
                         payload = part.get_payload(decode=True) or b""
                         text = payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+                    elif ctype == "text/html" and "attachment" not in disp and not html_text:
+                        payload = part.get_payload(decode=True) or b""
+                        html_text = html_to_text(payload.decode(part.get_content_charset() or "utf-8", errors="replace"))
+                if not text.strip():
+                    text = html_text
+                log.info("Mail von %s: %d Zeichen Text, %d Anhänge", sender, len(text), len(files))
                 out.append({"sender": sender, "subject": subject, "text": text, "files": files})
                 box.store(num, "+FLAGS", "\\Seen")
         finally:
