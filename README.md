@@ -9,7 +9,7 @@ kommen zur Laufzeit aus Home Assistant.
 
 ## Stand
 
-**0.1.0 – Seite „Zuhause“**
+**0.1.1 – Seite „Zuhause“** (auch als Karte `custom:family-app-card` für ein Panel-Dashboard)
 - Licht je Raum (nach den Bereichen in HA), Tippen schaltet den ganzen Raum
 - Heizung je Raum mit + / −
 - „Alles aus“ für alle Lampen

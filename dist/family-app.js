@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -42,7 +42,7 @@ const THEME_CSS = `
 `;
 
 const BASE_CSS = `
-  :host { display:block; min-height:100vh; background:var(--fa-bg); color:var(--fa-ink);
+  :host { display:block; min-height:var(--fa-min-h, 100vh); background:var(--fa-bg); color:var(--fa-ink);
     -webkit-tap-highlight-color: transparent; }
   * { box-sizing:border-box; }
   button { font:inherit; color:inherit; cursor:pointer; }
@@ -389,6 +389,16 @@ class FamilyAppPanel extends HTMLElement {
   }
 }
 
-if (!customElements.get("family-app-panel")) {
-  customElements.define("family-app-panel", FamilyAppPanel);
+/* Dieselbe App als Karte, für ein Dashboard mit Ansicht „Panel“ (ohne YAML) */
+class FamilyAppCard extends FamilyAppPanel {
+  setConfig(config) { this._config = config || {}; }
+  getCardSize() { return 12; }
+}
+
+if (!customElements.get("family-app-panel")) customElements.define("family-app-panel", FamilyAppPanel);
+if (!customElements.get("family-app-card")) customElements.define("family-app-card", FamilyAppCard);
+
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === "family-app-card")) {
+  window.customCards.push({ type: "family-app-card", name: "Family App", description: "Familien-App als ganze Seite" });
 }
