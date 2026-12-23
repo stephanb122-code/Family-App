@@ -77,6 +77,9 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Knopf „📋 Einfügen“: Bild (z. B. Screenshot) oder Text aus der Zwischenablage an den Assistenten
 - Bild lange ins Textfeld drücken → Einfügen: geht ebenfalls direkt an den Assistenten
 
+**0.13.0 – Knopf „Bild“**
+- „🖼️ Bild“ öffnet die Fotoauswahl (neueste Bilder und Screenshots zuerst), auf Android und iPhone
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:

@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.12.2";
+const VERSION = "0.13.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -135,7 +135,8 @@ const BASE_CSS = `
   .todaybtn { border:0; border-radius:16px; padding:8px 14px; font-size:14px; font-weight:600; background:var(--fa-accent); color:#fff; }
   @media (prefers-color-scheme: dark) { .todaybtn { color:#0f141b; } }
   /* Assistent */
-  .uplrow { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:720px; }
+  .uplrow { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:860px; }
+  .narrow .uplrow { grid-template-columns:repeat(2, minmax(0,1fr)); }
   .form [hidden] { display:none !important; }
   .evbtn { cursor:pointer; }
   .unreach { color:#d39a2c; font-weight:700; }
@@ -899,7 +900,7 @@ class FamilyAppPanel extends HTMLElement {
         }
         if (files.length) return this._uploadFiles({ files });
         if (text.trim()) return this._pasteText(text);
-        FA_UPL.msg = null; FA_UPL.err = /Android/i.test(navigator.userAgent) ? "In der Zwischenablage ist kein Bild. Android legt Screenshots nur in der Galerie ab – tippe auf „📄 Datei“, dort steht der Screenshot ganz oben. Oder in der Galerie: Bild öffnen → ⋮ → „In Zwischenablage kopieren“." : "In der Zwischenablage ist nichts, was ich lesen kann. Kopiere ein Bild oder einen Text und versuche es noch einmal.";
+        FA_UPL.msg = null; FA_UPL.err = /Android/i.test(navigator.userAgent) ? "In der Zwischenablage ist kein Bild. Android legt Screenshots nur in der Galerie ab – tippe auf „🖼️ Bild“, dort steht der Screenshot ganz vorne." : "In der Zwischenablage ist nichts, was ich lesen kann. Kopiere ein Bild oder einen Text und versuche es noch einmal.";
         return this._queue();
       }
       if (cb && cb.readText) {
@@ -957,7 +958,7 @@ class FamilyAppPanel extends HTMLElement {
     faSaveNav("assistent", null);
     const inp = document.createElement("input");
     inp.type = "file";
-    inp.accept = kind === "foto" ? "image/*" : "image/*,application/pdf";
+    inp.accept = kind === "foto" || kind === "bild" ? "image/*" : "image/*,application/pdf";
     if (kind === "foto") inp.setAttribute("capture", "environment"); else inp.multiple = true;
     inp.style.cssText = "position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0;";
     document.body.appendChild(inp);
@@ -1182,6 +1183,7 @@ class FamilyAppPanel extends HTMLElement {
       <header><div><h1>Assistent</h1><div class="sub">Foto, PDF, Screenshot, Text oder Mail an den Assistenten – du bestätigst, was eingetragen wird.</div></div></header>
       <div class="uplrow">
         <button class="uplbtn" data-act="upl" data-k="foto">📷 Foto</button>
+        <button class="uplbtn" data-act="upl" data-k="bild">🖼️ Bild</button>
         <button class="uplbtn" data-act="upl" data-k="datei">📄 Datei</button>
         <button class="uplbtn" data-act="aclip">📋 Einfügen</button>
       </div>
