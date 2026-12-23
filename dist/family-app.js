@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.12.1";
+const VERSION = "0.12.2";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -394,6 +394,7 @@ class FamilyAppPanel extends HTMLElement {
     root.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-act=room]")) e.preventDefault(); });
     root.addEventListener("input", (e) => this._onInput(e));
     // Wischen auf der Tagesansicht: links = nächster Tag, rechts = vorheriger
+    root.addEventListener("touchstart", (e) => { if (e.target && e.target.id === "a-text") this._holdText = Date.now() + 12000; }, { passive: true });
     root.addEventListener("touchstart", (e) => {
       if (this._page !== "heute" || this._sheet || e.touches.length !== 1) return;
       this._swipe = [e.touches[0].clientX, e.touches[0].clientY];
@@ -440,6 +441,10 @@ class FamilyAppPanel extends HTMLElement {
 
   _queue() {
     if (this._dragging || this._formOpen) { this._dirty = true; return; }
+    // Kurz nach einer Berührung des Textfelds nicht neu zeichnen: sonst verschwindet
+    // das Einfügen-Menü beim langen Drücken, bevor man „Einfügen“ wählen kann
+    const wait = (this._holdText || 0) - Date.now();
+    if (wait > 0) { this._dirty = true; clearTimeout(this._holdTextT); this._holdTextT = setTimeout(() => { if (this._dirty) { this._dirty = false; this._queue(); } }, wait + 50); return; }
     if (this._raf) return;
     this._raf = requestAnimationFrame(() => { this._raf = 0; this._render(); });
   }
@@ -578,6 +583,7 @@ class FamilyAppPanel extends HTMLElement {
   }
 
   _onDown(e) {
+    if (e.target && e.target.id === "a-text") this._holdText = Date.now() + 12000;
     const el = e.target.closest("[data-act=room]");
     if (!el) return;
     this._held = false;
@@ -595,7 +601,7 @@ class FamilyAppPanel extends HTMLElement {
   _cancelHold() { clearTimeout(this._holdTimer); this._downAt = null; }
 
   _onInput(e) {
-    if (e.target && e.target.id === "a-text") { this._aText = e.target.value; return; }
+    if (e.target && e.target.id === "a-text") { this._aText = e.target.value; this._holdText = Date.now() + 3000; return; }
     const r = e.target.closest("input[type=range]");
     if (!r) return;
     this._dragging = true;
@@ -923,6 +929,7 @@ class FamilyAppPanel extends HTMLElement {
     this._aText = text;
     this._aSending = true;
     this._formOpen = false;
+    this._holdText = 0;
     FA_UPL.msg = "Der Assistent liest …";
     FA_UPL.err = null;
     this._queue();
