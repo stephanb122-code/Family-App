@@ -73,6 +73,10 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Eigene Rückfrage-Fenster statt Browser-Dialogen (die werden in manchen App-Ansichten unterdrückt)
 - Datumsfelder im Formular laufen auf schmalen Handys nicht mehr über den Rand
 
+**0.12.0 – Zwischenablage**
+- Knopf „📋 Einfügen“: Bild (z. B. Screenshot) oder Text aus der Zwischenablage an den Assistenten
+- Bild lange ins Textfeld drücken → Einfügen: geht ebenfalls direkt an den Assistenten
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:

@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.11.2";
+const VERSION = "0.12.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -135,7 +135,7 @@ const BASE_CSS = `
   .todaybtn { border:0; border-radius:16px; padding:8px 14px; font-size:14px; font-weight:600; background:var(--fa-accent); color:#fff; }
   @media (prefers-color-scheme: dark) { .todaybtn { color:#0f141b; } }
   /* Assistent */
-  .uplrow { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:520px; }
+  .uplrow { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:720px; }
   .form [hidden] { display:none !important; }
   .evbtn { cursor:pointer; }
   .unreach { color:#d39a2c; font-weight:700; }
@@ -407,6 +407,14 @@ class FamilyAppPanel extends HTMLElement {
     }, { passive: true });
     root.addEventListener("change", (e) => this._onChange(e));
     // Während im Textfeld getippt wird, nicht neu zeichnen (sonst gehen Text und Cursor verloren)
+    // Bild in das Textfeld einfügen (lange drücken → Einfügen): direkt an den Assistenten
+    root.addEventListener("paste", (e) => {
+      if (!e.target || e.target.id !== "a-text" || !e.clipboardData) return;
+      const files = Array.from(e.clipboardData.files || []).filter((f) => /^image\/|pdf$/.test(f.type));
+      if (!files.length) return;
+      e.preventDefault();
+      this._uploadFiles({ files: files.map((f, n) => this._namedClip(f, n)) });
+    });
     root.addEventListener("focusin", (e) => { if (e.target && e.target.id === "a-text") { clearTimeout(this._txtBlur); this._formOpen = true; } });
     root.addEventListener("focusout", (e) => {
       if (!e.target || e.target.id !== "a-text") return;
@@ -544,6 +552,7 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
     else if (act === "upl") this._pickFiles(el.dataset.k);
     else if (act === "asend") this._sendText();
+    else if (act === "aclip") this._pasteClipboard();
     else if (act === "evopen") this._openEvent(el.dataset.k);
     else if (act === "evedit") this._editEvent();
     else if (act === "evdel") this._deleteEvent();
@@ -861,6 +870,52 @@ class FamilyAppPanel extends HTMLElement {
     } catch (_) { return file; }
   }
 
+  _namedClip(blob, n) {
+    const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    try { return new File([blob], `Zwischenablage-${stamp}${n ? "-" + n : ""}.${ext}`, { type: blob.type }); }
+    catch (_) { blob.name = `Zwischenablage-${stamp}.${ext}`; return blob; }
+  }
+
+  async _pasteClipboard() {
+    const cb = navigator.clipboard;
+    const blocked = "Die Zwischenablage ist hier gesperrt. Halte stattdessen lange ins Textfeld gedrückt und wähle „Einfügen“.";
+    FA_UPL.err = null;
+    try {
+      if (cb && cb.read) {
+        const items = await cb.read();
+        const files = [];
+        let text = "";
+        for (const it of items) {
+          const img = it.types.find((t) => t.startsWith("image/"));
+          if (img) files.push(this._namedClip(await it.getType(img), files.length));
+          else if (!text && it.types.includes("text/plain")) text = await (await it.getType("text/plain")).text();
+        }
+        if (files.length) return this._uploadFiles({ files });
+        if (text.trim()) return this._pasteText(text);
+        FA_UPL.msg = null; FA_UPL.err = "In der Zwischenablage ist nichts, was ich lesen kann. Mach einen Screenshot oder kopiere einen Text.";
+        return this._queue();
+      }
+      if (cb && cb.readText) {
+        const text = await cb.readText();
+        if (text && text.trim()) return this._pasteText(text);
+      }
+      FA_UPL.msg = null; FA_UPL.err = blocked;
+    } catch (err) {
+      console.warn("Family App: Zwischenablage nicht lesbar", err);
+      FA_UPL.msg = null;
+      FA_UPL.err = err && err.name === "NotAllowedError" ? "Du hast den Zugriff auf die Zwischenablage abgelehnt. " + blocked.split(". ")[1] : blocked;
+    }
+    this._queue();
+  }
+
+  _pasteText(text) {
+    this._aText = String(text).trim().slice(0, 4000);
+    const ta = this.shadowRoot.querySelector("#a-text");
+    if (ta) ta.value = this._aText;
+    return this._sendText();
+  }
+
   async _sendText() {
     const ta = this.shadowRoot.querySelector("#a-text");
     const text = ((ta && ta.value) || this._aText || "").trim();
@@ -904,7 +959,7 @@ class FamilyAppPanel extends HTMLElement {
   }
   async _uploadFiles(input) {
     const files = Array.from(input.files || []);
-    input.value = "";
+    try { input.value = ""; } catch (_) {}
     if (!files.length) return;
     FA_UPL.msg = `Lade ${files.length === 1 ? "1 Datei" : files.length + " Dateien"} hoch …`;
     FA_UPL.err = null;
@@ -1117,10 +1172,11 @@ class FamilyAppPanel extends HTMLElement {
     }).join("") : `<div class="empty">Keine offenen Aufgaben.</div>`;
 
     return `
-      <header><div><h1>Assistent</h1><div class="sub">Foto, PDF, Text oder Mail an den Assistenten – du bestätigst, was eingetragen wird.</div></div></header>
+      <header><div><h1>Assistent</h1><div class="sub">Foto, PDF, Screenshot, Text oder Mail an den Assistenten – du bestätigst, was eingetragen wird.</div></div></header>
       <div class="uplrow">
         <button class="uplbtn" data-act="upl" data-k="foto">📷 Foto</button>
-        <button class="uplbtn" data-act="upl" data-k="datei">📄 Datei / PDF</button>
+        <button class="uplbtn" data-act="upl" data-k="datei">📄 Datei</button>
+        <button class="uplbtn" data-act="aclip">📋 Einfügen</button>
       </div>
       <div class="txtbox"><textarea id="a-text" rows="2" placeholder="Was soll ich eintragen? z. B. „Mara hat am 14.1. um 15 Uhr Zahnarzt“ – tippen oder per Mikrofon diktieren">${esc(this._aText || "")}</textarea>
         <button class="uplbtn" data-act="asend" ${this._aSending ? "disabled" : ""}>${this._aSending ? "Lese …" : "Senden"}</button></div>
