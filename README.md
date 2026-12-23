@@ -79,6 +79,7 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 
 **0.13.0 – Knopf „Bild“**
 - „🖼️ Bild“ öffnet die Fotoauswahl (neueste Bilder und Screenshots zuerst), auf Android und iPhone
+- 0.13.1: Knopf „Einfügen“ wieder entfernt – Text und Bilder lassen sich direkt ins Textfeld einfügen
 
 ## Einstellungen
 

@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.13.0";
+const VERSION = "0.13.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -135,8 +135,7 @@ const BASE_CSS = `
   .todaybtn { border:0; border-radius:16px; padding:8px 14px; font-size:14px; font-weight:600; background:var(--fa-accent); color:#fff; }
   @media (prefers-color-scheme: dark) { .todaybtn { color:#0f141b; } }
   /* Assistent */
-  .uplrow { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:860px; }
-  .narrow .uplrow { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .uplrow { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:720px; }
   .form [hidden] { display:none !important; }
   .evbtn { cursor:pointer; }
   .unreach { color:#d39a2c; font-weight:700; }
@@ -558,7 +557,6 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
     else if (act === "upl") this._pickFiles(el.dataset.k);
     else if (act === "asend") this._sendText();
-    else if (act === "aclip") this._pasteClipboard();
     else if (act === "evopen") this._openEvent(el.dataset.k);
     else if (act === "evedit") this._editEvent();
     else if (act === "evdel") this._deleteEvent();
@@ -884,45 +882,6 @@ class FamilyAppPanel extends HTMLElement {
     catch (_) { blob.name = `Zwischenablage-${stamp}.${ext}`; return blob; }
   }
 
-  async _pasteClipboard() {
-    const cb = navigator.clipboard;
-    const blocked = "Die Zwischenablage ist hier gesperrt. Halte stattdessen lange ins Textfeld gedrückt und wähle „Einfügen“.";
-    FA_UPL.err = null;
-    try {
-      if (cb && cb.read) {
-        const items = await cb.read();
-        const files = [];
-        let text = "";
-        for (const it of items) {
-          const img = it.types.find((t) => t.startsWith("image/"));
-          if (img) files.push(this._namedClip(await it.getType(img), files.length));
-          else if (!text && it.types.includes("text/plain")) text = await (await it.getType("text/plain")).text();
-        }
-        if (files.length) return this._uploadFiles({ files });
-        if (text.trim()) return this._pasteText(text);
-        FA_UPL.msg = null; FA_UPL.err = /Android/i.test(navigator.userAgent) ? "In der Zwischenablage ist kein Bild. Android legt Screenshots nur in der Galerie ab – tippe auf „🖼️ Bild“, dort steht der Screenshot ganz vorne." : "In der Zwischenablage ist nichts, was ich lesen kann. Kopiere ein Bild oder einen Text und versuche es noch einmal.";
-        return this._queue();
-      }
-      if (cb && cb.readText) {
-        const text = await cb.readText();
-        if (text && text.trim()) return this._pasteText(text);
-      }
-      FA_UPL.msg = null; FA_UPL.err = blocked;
-    } catch (err) {
-      console.warn("Family App: Zwischenablage nicht lesbar", err);
-      FA_UPL.msg = null;
-      FA_UPL.err = err && err.name === "NotAllowedError" ? "Du hast den Zugriff auf die Zwischenablage abgelehnt. " + blocked.split(". ")[1] : blocked;
-    }
-    this._queue();
-  }
-
-  _pasteText(text) {
-    this._aText = String(text).trim().slice(0, 4000);
-    const ta = this.shadowRoot.querySelector("#a-text");
-    if (ta) ta.value = this._aText;
-    return this._sendText();
-  }
-
   async _sendText() {
     const ta = this.shadowRoot.querySelector("#a-text");
     const text = ((ta && ta.value) || this._aText || "").trim();
@@ -1185,9 +1144,8 @@ class FamilyAppPanel extends HTMLElement {
         <button class="uplbtn" data-act="upl" data-k="foto">📷 Foto</button>
         <button class="uplbtn" data-act="upl" data-k="bild">🖼️ Bild</button>
         <button class="uplbtn" data-act="upl" data-k="datei">📄 Datei</button>
-        <button class="uplbtn" data-act="aclip">📋 Einfügen</button>
       </div>
-      <div class="txtbox"><textarea id="a-text" rows="2" placeholder="Was soll ich eintragen? z. B. „Mara hat am 14.1. um 15 Uhr Zahnarzt“ – tippen oder per Mikrofon diktieren">${esc(this._aText || "")}</textarea>
+      <div class="txtbox"><textarea id="a-text" rows="2" placeholder="Was soll ich eintragen? z. B. „Mara hat am 14.1. um 15 Uhr Zahnarzt“ – tippen, diktieren oder Text/Bild einfügen">${esc(this._aText || "")}</textarea>
         <button class="uplbtn" data-act="asend" ${this._aSending ? "disabled" : ""}>${this._aSending ? "Lese …" : "Senden"}</button></div>
       ${FA_UPL.msg ? `<div class="info">${esc(FA_UPL.msg)}</div>` : (() => {
         const le = st && st.attributes && st.attributes.letztes_ergebnis;
