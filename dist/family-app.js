@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.10.1";
+const VERSION = "0.11.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -137,6 +137,16 @@ const BASE_CSS = `
   /* Assistent */
   .uplrow { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:520px; }
   .form [hidden] { display:none !important; }
+  .evbtn { cursor:pointer; }
+  button.ev { width:100%; border:0; border-top:1px solid var(--fa-line); text-align:left; font:inherit; color:inherit; background:transparent; }
+  .evd { display:flex; flex-direction:column; gap:10px; border-left:4px solid var(--pc); padding:4px 0 4px 14px; margin-bottom:16px; }
+  .evd-row { display:flex; gap:10px; align-items:flex-start; font-size:15px; }
+  .evd-row a { color:var(--fa-accent); }
+  .evd-ic { width:22px; flex:0 0 22px; text-align:center; }
+  .evd-note { background:var(--fa-card); border-radius:12px; padding:10px 12px; font-size:14px; color:var(--fa-mute); line-height:1.45; }
+  .evd-btns .actbtn { flex:1; }
+  .evd-hint { margin-top:8px; font-size:13px; color:var(--fa-mute); }
+  .form textarea { font:inherit; font-size:16px; color:var(--fa-ink); background:var(--fa-card); border:1px solid var(--fa-line); border-radius:10px; padding:10px 12px; resize:vertical; }
   .txtbox { display:flex; gap:10px; align-items:stretch; max-width:720px; margin-bottom:14px; }
   .txtbox textarea { flex:1; min-width:0; border:1px solid var(--fa-line); border-radius:14px; padding:12px 14px; font:inherit; font-size:15px; background:var(--fa-card); color:inherit; resize:vertical; min-height:52px; }
   .txtbox .uplbtn { flex:0 0 auto; padding:0 18px; }
@@ -493,6 +503,10 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
     else if (act === "upl") this._pickFiles(el.dataset.k);
     else if (act === "asend") this._sendText();
+    else if (act === "evopen") this._openEvent(el.dataset.k);
+    else if (act === "evedit") this._editEvent();
+    else if (act === "evdel") this._deleteEvent();
+    else if (act === "evsave") this._saveEvent();
     else if (act === "vtake") this._takeProposal(el.dataset.uid);
     else if (act === "vdrop") this._dropProposal(el.dataset.uid);
     else if (act === "vedit") this._editProposal(el.dataset.uid);
@@ -608,6 +622,8 @@ class FamilyAppPanel extends HTMLElement {
     const rooms = this._lightRooms();
     let title, body;
     if (this._sheet.kind === "book" || this._sheet.kind === "edit") return "";
+    if (this._sheet.kind === "evd") return this._evDetailSheet();
+    if (this._sheet.kind === "evedit") return this._evEditSheet();
     if (this._sheet.kind === "room") {
       const r = rooms.find((x) => x.area === this._sheet.area);
       if (!r) { this._sheet = null; return ""; }
@@ -1341,6 +1357,185 @@ class FamilyAppPanel extends HTMLElement {
   }
 
 
+  /* ---------- Termin-Details, Ändern und Löschen ---------- */
+  _isAdmin() { return !!(this._hass && this._hass.user && this._hass.user.is_admin); }
+  _evKey(i) {
+    this._evMap = this._evMap || {};
+    const ev = i.ev;
+    const k = [i.cal, ev.uid || ev.summary, ev.recurrence_id || i.t.s.getTime()].join("|");
+    this._evMap[k] = i;
+    return esc(k);
+  }
+  _evLoc(ev) { return String(ev.location || "").trim(); }
+  _evPack(ev) { const m = /^Einpacken:\s*(.+)$/m.exec(ev.description || ""); return m ? m[1].trim() : ""; }
+  // Kurze Zusatzzeile in Listen: Ort, Einpacken, Notiz
+  _evExtra(i) {
+    const ev = i.ev, out = [];
+    const loc = this._evLoc(ev);
+    if (loc) out.push("📍 " + esc(loc.length > 40 ? loc.slice(0, 38) + "…" : loc));
+    if (this._evPack(ev)) out.push("🎒");
+    const note = String(ev.description || "").split("\n").map((l) => l.trim()).filter((l) => l && !/^(Einpacken|Erinnerung|Quelle):/.test(l));
+    if (note.length) out.push("📝");
+    return out.join(" · ");
+  }
+  _fmtSpan(t) {
+    const fd = (d) => d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" });
+    if (t.allDay) {
+      const last = new Date(t.e); last.setDate(last.getDate() - 1);
+      return last > t.s ? `${fd(t.s)} – ${fd(last)} · ganztägig` : `${fd(t.s)} · ganztägig`;
+    }
+    if (this._ymd(t.s) !== this._ymd(t.e)) return `${fd(t.s)}, ${this._fmtTime(t.s)} – ${fd(t.e)}, ${this._fmtTime(t.e)}`;
+    return `${fd(t.s)} · ${this._fmtTime(t.s)}–${this._fmtTime(t.e)}`;
+  }
+  _isSeries(ev) { return !!(ev.rrule || ev.recurrence_id); }
+  _ownerOf(i) { return i.owner || i.person || {}; }
+  _plainTitle(i) {
+    const o = this._ownerOf(i), t = String(i.ev.summary || "");
+    if (i.person && i.person.family && o && !o.family && t.toLowerCase().startsWith(String(o.name).toLowerCase() + " ")) return t.slice(o.name.length + 1);
+    return t;
+  }
+
+  _openEvent(k) {
+    const i = (this._evMap || {})[k];
+    if (!i) return;
+    this._sheet = { kind: "evd", k };
+    this._queue();
+  }
+
+  _evDetailSheet() {
+    const i = (this._evMap || {})[this._sheet.k];
+    if (!i) { this._sheet = null; return ""; }
+    const ev = i.ev, o = this._ownerOf(i), admin = this._isAdmin(), series = this._isSeries(ev);
+    const loc = this._evLoc(ev);
+    const lines = String(ev.description || "").split("\n").map((l) => l.trim()).filter(Boolean);
+    const pack = this._evPack(ev);
+    const rest = lines.filter((l) => !/^Einpacken:/.test(l));
+    const color = o.color || "var(--fa-accent)";
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Termin">
+      <div class="sheet-head"><h3>${esc(this._plainTitle(i))}</h3><button class="close" data-act="vcancel">Schließen</button></div>
+      <div class="evd" style="--pc:${esc(color)}">
+        <div class="evd-row"><span class="evd-ic">👤</span><span>${esc(o.name || "Familie")}</span></div>
+        <div class="evd-row"><span class="evd-ic">🕒</span><span>${esc(this._fmtSpan(i.t))}</span></div>
+        ${series ? `<div class="evd-row"><span class="evd-ic">🔁</span><span>Serientermin</span></div>` : ""}
+        ${loc ? `<div class="evd-row"><span class="evd-ic">📍</span><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc)}" target="_blank" rel="noopener">${esc(loc)}</a></div>` : ""}
+        ${pack ? `<div class="evd-row"><span class="evd-ic">🎒</span><span>${esc(pack)}</span></div>` : ""}
+        ${rest.length ? `<div class="evd-note">${rest.map((l) => esc(l)).join("<br>")}</div>` : ""}
+      </div>
+      ${admin ? `<div class="vbtns evd-btns">
+        ${series ? "" : `<button class="actbtn" data-act="evedit">Ändern</button>`}
+        <button class="actbtn ghost" data-act="evdel">${series ? "Nur diesen Termin löschen" : "Löschen"}</button></div>
+        ${series ? `<div class="s evd-hint">Die ganze Serie änderst du in der Google-Kalender-App.</div>` : ""}` : ""}
+      </div></div>`;
+  }
+
+  _editEvent() {
+    const i = (this._evMap || {})[this._sheet && this._sheet.k];
+    if (!i || this._isSeries(i.ev)) return;
+    this._sheet = { kind: "evedit", k: this._sheet.k };
+    this._formOpen = false;
+    this._render();
+    this._formOpen = true;
+  }
+
+  _evEditSheet() {
+    const i = (this._evMap || {})[this._sheet.k];
+    if (!i) { this._sheet = null; return ""; }
+    const ev = i.ev, o = this._ownerOf(i), t = i.t;
+    const names = this._people().map((p) => p.name);
+    const d1 = this._ymd(t.s);
+    let d2 = this._ymd(t.e);
+    if (t.allDay) { const l = new Date(t.e); l.setDate(l.getDate() - 1); d2 = this._ymd(l < t.s ? t.s : l); }
+    const t1 = t.allDay ? "" : this._fmtTime(t.s), t2 = t.allDay ? "" : this._fmtTime(t.e);
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Termin ändern">
+      <div class="sheet-head"><h3>Termin ändern</h3><button class="close" data-act="vcancel">Abbrechen</button></div>
+      <div class="form">
+        <label>Titel<input id="ed-titel" value="${esc(this._plainTitle(i))}"></label>
+        <label>Für<select id="ed-person">${names.map((n) => `<option ${n === o.name ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+        <div class="two"><label>Beginn<input id="ed-datum" type="date" value="${esc(d1)}"></label><label>Ende<input id="ed-bisdatum" type="date" value="${esc(d2)}"></label></div>
+        <label class="chk"><input id="ed-ganz" type="checkbox" ${t.allDay ? "checked" : ""}> ganztägig</label>
+        <div class="two" id="ed-zeiten" ${t.allDay ? "hidden" : ""}><label>Von (Uhrzeit)<input id="ed-von" type="time" value="${esc(t1)}"></label><label>Bis (Uhrzeit)<input id="ed-bis" type="time" value="${esc(t2)}"></label></div>
+        <label>Ort<input id="ed-ort" value="${esc(ev.location || "")}"></label>
+        <label>Notiz<textarea id="ed-notiz" rows="4">${esc(ev.description || "")}</textarea></label>
+        <div class="formerr"></div>
+        <button class="savebtn" data-act="evsave">Speichern</button>
+      </div></div></div>`;
+  }
+
+  async _saveEvent() {
+    const r = this.shadowRoot, sh = this._sheet;
+    const i = (this._evMap || {})[sh && sh.k];
+    if (!i) return;
+    const err = (m) => { const e = r.querySelector(".formerr"); if (e) e.textContent = m; };
+    const titel = r.querySelector("#ed-titel").value.trim();
+    const person = r.querySelector("#ed-person").value;
+    const allDay = r.querySelector("#ed-ganz").checked;
+    const d = r.querySelector("#ed-datum").value;
+    const d2 = r.querySelector("#ed-bisdatum").value || d;
+    const t1 = r.querySelector("#ed-von").value, t2 = r.querySelector("#ed-bis").value;
+    const ort = r.querySelector("#ed-ort").value.trim();
+    const notiz = r.querySelector("#ed-notiz").value.trim();
+    if (!titel) return err("Bitte einen Titel eingeben.");
+    if (!d) return err("Bitte ein Datum wählen.");
+    if (d2 < d) return err("Das Ende liegt vor dem Beginn.");
+    let dtstart, dtend;
+    if (allDay) {
+      const e = new Date(d2 + "T00:00:00"); e.setDate(e.getDate() + 1);
+      dtstart = d; dtend = this._ymd(e);
+    } else {
+      dtstart = `${d}T${t1 || "09:00"}:00`;
+      dtend = `${d2}T${t2 || t1 || "10:00"}:00`;
+      if (dtend <= dtstart) return err("Das Ende liegt vor dem Beginn.");
+    }
+    // Gleiche Person: im bisherigen Kalender bleiben; neue Person: in deren Kalender
+    const same = person === this._ownerOf(i).name;
+    const target = same ? { cal: i.cal, viaFamily: !!(i.person && i.person.family) } : this._personCal(person);
+    const { cal, viaFamily } = target;
+    const summary = (viaFamily && person && person !== "Familie" ? person + " " : "") + titel;
+    const ev = { summary, dtstart, dtend };
+    if (notiz) ev.description = notiz;
+    if (ort) ev.location = ort;
+    const btn = r.querySelector("[data-act=evsave]");
+    if (btn) { btn.disabled = true; btn.textContent = "Speichert …"; }
+    try {
+      // Google-Kalender können über HA nicht ändern: neu anlegen, dann den alten löschen
+      await this._hass.callWS({ type: "calendar/event/create", entity_id: cal, event: ev });
+      await this._hass.callWS({ type: "calendar/event/delete", entity_id: i.cal, uid: i.ev.uid });
+    } catch (e) {
+      console.error("Family App: Termin speichern fehlgeschlagen", e);
+      if (btn) { btn.disabled = false; btn.textContent = "Speichern"; }
+      return err("Das hat nicht geklappt: " + (e.message || e));
+    }
+    this._formOpen = false;
+    this._sheet = null;
+    this._afterEventChange();
+  }
+
+  async _deleteEvent() {
+    const i = (this._evMap || {})[this._sheet && this._sheet.k];
+    if (!i) return;
+    const series = this._isSeries(i.ev);
+    const when = this._fmtSpan(i.t);
+    if (!window.confirm(`${series ? "Nur diesen Termin der Serie löschen?" : "Termin löschen?"}\n${this._plainTitle(i)} – ${when}`)) return;
+    const msg = { type: "calendar/event/delete", entity_id: i.cal, uid: i.ev.uid };
+    if (series && i.ev.recurrence_id) msg.recurrence_id = i.ev.recurrence_id;
+    try {
+      await this._hass.callWS(msg);
+    } catch (e) {
+      console.error("Family App: Löschen fehlgeschlagen", e);
+      window.alert("Das hat nicht geklappt: " + (e.message || e));
+      return;
+    }
+    this._sheet = null;
+    this._afterEventChange();
+  }
+
+  _afterEventChange() {
+    this._loadedDays = {};
+    if (this._page === "woche") this._loadWeek(true); else this._loadEvents(true);
+    this._queue();
+  }
+
+
   _allowCfg() { return this._cfg().allowance || {}; }
   _kids() { return (this._allowCfg().kids || []).filter((k) => k.list); }
   _kidCfg() {
@@ -1657,14 +1852,14 @@ class FamilyAppPanel extends HTMLElement {
       const items = [];
       col.nannies.forEach((n) => {
         const nm = this._nannyName(n.title);
-        items.push({ s: n.t.s, html: `<div class="wev nannyev" style="--pc:${esc(this._nannyColor(nm))}"><b>${esc(nm || n.title)}</b><span>${this._fmtRange(n.t)}</span></div>` });
+        items.push({ s: n.t.s, html: `<div class="wev nannyev evbtn" data-act="evopen" data-k="${this._evKey(n)}" style="--pc:${esc(this._nannyColor(nm))}"><b>${esc(nm || n.title)}</b><span>${this._fmtRange(n.t)}</span></div>` });
       });
       Object.keys(col.byPerson).forEach((name) => {
         const p = people.find((q) => q.name === name);
         col.byPerson[name].forEach((i2) => {
           const isHouse = reminderRules.some((m) => i2.title.toLowerCase().includes(m));
           const c = isHouse ? house : (p ? p.color : "var(--fa-accent)");
-          items.push({ s: i2.t.s, html: `<div class="wev" style="--pc:${esc(c)}"><span>${i2.t.allDay ? "" : this._fmtTime(i2.t.s)}</span><b>${esc(i2.title)}</b></div>` });
+          items.push({ s: i2.t.s, html: `<div class="wev evbtn" data-act="evopen" data-k="${this._evKey(i2)}" style="--pc:${esc(c)}"><span>${i2.t.allDay ? "" : this._fmtTime(i2.t.s)}</span><b>${esc(i2.title)}</b></div>` });
         });
       });
       if (col.none.length) items.push({ s: -1, html: `<div class="wev holiday">${esc(this._noneLabel())}</div>` });
@@ -1762,7 +1957,7 @@ class FamilyAppPanel extends HTMLElement {
         if (seen.has(key)) continue;
         seen.add(key);
         const title = String(ev.summary || "");
-        const item = { ev, t, title, desc: ev.description || "", person: p };
+        const item = { ev, t, title, desc: ev.description || "", person: p, cal: p.calendar, owner: p };
         all.push(item);
         if (title.toLowerCase().startsWith(noneLabel)) { none.push(item); continue; }
         if (title.toLowerCase().startsWith(nannyPrefix)) { nannies.push(item); continue; }
@@ -1772,6 +1967,7 @@ class FamilyAppPanel extends HTMLElement {
           const hit = people.find((q) => !q.family && title.toLowerCase().startsWith(String(q.name).toLowerCase() + " "));
           if (hit) owner = hit;
         }
+        item.owner = owner;
         (byPerson[owner.name] = byPerson[owner.name] || []).push(item);
       }
     }
@@ -1852,7 +2048,7 @@ class FamilyAppPanel extends HTMLElement {
     const nannyCards = today.nannies.map((i) => {
       const nm = this._nannyName(i.title);
       const c = this._nannyColor(nm);
-      return `<div class="nanny" style="--nc:${esc(c)}"><div class="dot">${esc((nm[0] || "N").toUpperCase())}</div>
+      return `<div class="nanny evbtn" data-act="evopen" data-k="${this._evKey(i)}" style="--nc:${esc(c)}"><div class="dot">${esc((nm[0] || "N").toUpperCase())}</div>
         <div><div class="n">Betreuung: ${esc(nm ? "Nanny " + nm : i.title)} · ${this._fmtRange(i.t)}</div>${i.desc ? `<div class="s">${esc(i.desc)}</div>` : ""}</div></div>`;
     }).join("");
 
@@ -1865,8 +2061,8 @@ class FamilyAppPanel extends HTMLElement {
     const sections = shown.map((p) => {
       const items = today.byPerson[p.name] || [];
       if (!items.length && (f === "alle")) return "";
-      const rows = items.length ? items.map((i) => `<div class="ev ${isToday && !i.t.allDay && i.t.e < now ? "past" : ""}"><div class="bar"></div>
-          <div><div class="n">${esc(i.title)}</div><div class="s">${this._fmtRange(i.t)}${i.desc ? " · " + esc(i.desc) : ""}</div></div></div>`).join("")
+      const rows = items.length ? items.map((i) => { const x = this._evExtra(i); return `<button class="ev evbtn ${isToday && !i.t.allDay && i.t.e < now ? "past" : ""}" data-act="evopen" data-k="${this._evKey(i)}"><div class="bar"></div>
+          <div><div class="n">${esc(i.title)}</div><div class="s">${i.t.allDay && (i.t.e - i.t.s) > 864e5 ? esc(this._fmtSpan(i.t)) : this._fmtRange(i.t)}${x ? " · " + x : ""}</div></div></button>`; }).join("")
         : `<div class="empty">Keine Termine.</div>`;
       return `<section class="person" style="--pc:${esc(p.color)}"><h2>${esc(p.name)}</h2><div class="list">${rows}</div></section>`;
     }).join("");

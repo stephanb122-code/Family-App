@@ -62,6 +62,10 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 **0.10.1 – Mehrtägige Termine**
 - Beim Ändern eines Vorschlags: Beginn- und Enddatum, Uhrzeiten nur wenn nicht ganztägig
 
+**0.11.0 – Termine antippen**
+- Heute und Woche: Ort, 🎒 und 📝 direkt in der Liste; Antippen zeigt alle Details (Ort mit Karten-Link)
+- Eltern (Admins) können Einzeltermine ändern und löschen, bei Serien nur den einzelnen Termin löschen
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
