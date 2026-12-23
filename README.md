@@ -69,6 +69,10 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 **0.11.1 – Nicht erreichbare Lampen**
 - Zimmer und Lampen bleiben sichtbar, wenn sie nicht erreichbar sind (z. B. Wandschalter aus), mit ⚠︎-Zeichen
 
+**0.11.2 – Rückfragen in der App**
+- Eigene Rückfrage-Fenster statt Browser-Dialogen (die werden in manchen App-Ansichten unterdrückt)
+- Datumsfelder im Formular laufen auf schmalen Handys nicht mehr über den Rand
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:

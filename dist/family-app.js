@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.11.1";
+const VERSION = "0.11.2";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -188,6 +188,8 @@ const BASE_CSS = `
   .del { border:0; background:none; color:var(--fa-mute); font-size:20px; width:32px; height:32px; }
   .form { display:flex; flex-direction:column; gap:12px; }
   .form label { display:flex; flex-direction:column; gap:5px; font-size:13px; color:var(--fa-mute); }
+  .form .two > label { min-width:0; }
+  .form .two input { width:100%; box-sizing:border-box; min-width:0; }
   .form input, .form select { font:inherit; font-size:17px; color:var(--fa-ink); background:var(--fa-card); border:1px solid var(--fa-line); border-radius:10px; padding:10px 12px; }
   .form .s { font-size:13px; color:var(--fa-mute); }
   .formerr { color:#b3261e; font-size:13px; min-height:1em; }
@@ -327,6 +329,38 @@ const FA_NAV_KEY = "family-app-nav";
 function faSaveNav(page, module) { try { sessionStorage.setItem(FA_NAV_KEY, JSON.stringify({ page, module, t: Date.now() })); } catch (_) {} }
 function faLoadNav() { try { const v = JSON.parse(sessionStorage.getItem(FA_NAV_KEY) || "null"); return v && Date.now() - v.t < 15 * 60 * 1000 ? v : null; } catch (_) { return null; } }
 function faAll(fn) { for (const el of FA_INST) { try { fn(el); } catch (_) {} } }
+
+// Eigene Rückfrage statt window.confirm/alert: die werden in manchen
+// App-Ansichten (HA-App, eingebettete Browser) still unterdrückt.
+function faAsk(text, ok = "OK", cancel = "Abbrechen") {
+  return new Promise((resolve) => {
+    const dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const bg = dark ? "#1f2329" : "#ffffff", fg = dark ? "#eef0f3" : "#1b2430", mute = dark ? "#2c323a" : "#e9edf2";
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:24px;font-family:inherit;";
+    const box = document.createElement("div");
+    box.setAttribute("role", "alertdialog");
+    box.style.cssText = `background:${bg};color:${fg};border-radius:20px;max-width:380px;width:100%;padding:22px 20px 16px;box-shadow:0 10px 40px rgba(0,0,0,.3);font:16px/1.45 system-ui,-apple-system,Roboto,sans-serif;`;
+    const msg = document.createElement("div");
+    msg.style.cssText = "white-space:pre-line;margin-bottom:18px;";
+    msg.textContent = text;
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:10px;justify-content:flex-end;";
+    const btn = (label, primary, val) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.style.cssText = `border:0;border-radius:999px;padding:11px 18px;font:600 15px system-ui,-apple-system,Roboto,sans-serif;cursor:pointer;${primary ? "background:#34558b;color:#fff;" : `background:${mute};color:${fg};`}`;
+      b.addEventListener("click", (e) => { e.stopPropagation(); wrap.remove(); resolve(val); });
+      return b;
+    };
+    if (cancel) row.appendChild(btn(cancel, false, false));
+    row.appendChild(btn(ok, true, true));
+    box.append(msg, row);
+    wrap.appendChild(box);
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) { wrap.remove(); resolve(false); } });
+    document.body.appendChild(wrap);
+  });
+}
 
 /* ---------- das Panel ---------- */
 class FamilyAppPanel extends HTMLElement {
@@ -965,24 +999,24 @@ class FamilyAppPanel extends HTMLElement {
       await this._loadAssist(true);
     } catch (err) {
       console.error("Family App: Übernehmen fehlgeschlagen", err);
-      window.alert("Das hat nicht geklappt: " + (err.message || err));
+      faAsk("Das hat nicht geklappt: " + (err.message || err), "OK", null);
     }
   }
 
   async _dropProposal(uid) {
     const v = (this._proposals || []).find((x) => x.uid === uid);
-    if (!window.confirm(`Vorschlag verwerfen?\n${v ? v.titel : ""}`)) return;
+    if (!await faAsk(`Vorschlag verwerfen?\n${v ? v.titel : ""}`, "Verwerfen")) return;
     try {
       await this._hass.callService("todo", "remove_item", { entity_id: this._aCfg().proposals, item: uid });
       await this._loadAssist(true);
-    } catch (err) { window.alert("Das hat nicht geklappt."); }
+    } catch (err) { faAsk("Das hat nicht geklappt.", "OK", null); }
   }
 
   async _taskDone(uid) {
     try {
       await this._hass.callService("todo", "update_item", { entity_id: this._aCfg().tasks, item: uid, status: "completed" });
       await this._loadAssist(true);
-    } catch (err) { window.alert("Das hat nicht geklappt."); }
+    } catch (err) { faAsk("Das hat nicht geklappt.", "OK", null); }
   }
 
   _editProposal(uid) {
@@ -1527,14 +1561,14 @@ class FamilyAppPanel extends HTMLElement {
     if (!i) return;
     const series = this._isSeries(i.ev);
     const when = this._fmtSpan(i.t);
-    if (!window.confirm(`${series ? "Nur diesen Termin der Serie löschen?" : "Termin löschen?"}\n${this._plainTitle(i)} – ${when}`)) return;
+    if (!await faAsk(`${series ? "Nur diesen Termin der Serie löschen?" : "Termin löschen?"}\n${this._plainTitle(i)} – ${when}`, "Löschen")) return;
     const msg = { type: "calendar/event/delete", entity_id: i.cal, uid: i.ev.uid };
     if (series && i.ev.recurrence_id) msg.recurrence_id = i.ev.recurrence_id;
     try {
       await this._hass.callWS(msg);
     } catch (e) {
       console.error("Family App: Löschen fehlgeschlagen", e);
-      window.alert("Das hat nicht geklappt: " + (e.message || e));
+      faAsk("Das hat nicht geklappt: " + (e.message || e), "OK", null);
       return;
     }
     this._sheet = null;
@@ -1648,10 +1682,10 @@ class FamilyAppPanel extends HTMLElement {
     const kid = this._kidCfg();
     if (!kid) return;
     const amount = Number(kid.amount) || 0;
-    if (!window.confirm(`${this._weekLabel(week)} für ${kid.name} abhaken? ${this._euro(amount)} kommen zu „Bei den Eltern“.`)) return;
+    if (!await faAsk(`${this._weekLabel(week)} für ${kid.name} abhaken? ${this._euro(amount)} kommen zu „Bei den Eltern“.`)) return;
     try {
       await this._addBooking(kid, { t: "woche", w: week, b: amount, d: this._ymd(new Date()) }, `${this._weekLabel(week)} · Taschengeld · ${this._euro(amount)}`);
-    } catch (err) { console.error(err); window.alert("Das hat nicht geklappt."); }
+    } catch (err) { console.error(err); faAsk("Das hat nicht geklappt.", "OK", null); }
   }
 
   _openBooking(type) {
@@ -1690,18 +1724,18 @@ class FamilyAppPanel extends HTMLElement {
       this._sheet = null;
       this._queue();
       await this._addBooking(kid, entry, `${label}${text ? ": " + text : ""} · ${sign}${this._euro(Math.abs(entry.b))}`);
-    } catch (e) { console.error(e); window.alert("Die Buchung konnte nicht gespeichert werden."); }
+    } catch (e) { console.error(e); faAsk("Die Buchung konnte nicht gespeichert werden.", "OK", null); }
   }
 
   async _deleteBooking(uid) {
     const kid = this._kidCfg();
     if (!kid || !uid) return;
     const item = ((this._ledger || {})[kid.list] || []).find((x) => x.uid === uid);
-    if (!window.confirm(`Buchung löschen?\n${item ? item.summary : ""}`)) return;
+    if (!await faAsk(`Buchung löschen?\n${item ? item.summary : ""}`)) return;
     try {
       await this._hass.callService("todo", "remove_item", { entity_id: kid.list, item: uid });
       await this._loadLedger(true);
-    } catch (e) { console.error(e); window.alert("Die Buchung konnte nicht gelöscht werden."); }
+    } catch (e) { console.error(e); faAsk("Die Buchung konnte nicht gelöscht werden.", "OK", null); }
   }
 
   _bookingSheet() {
@@ -1828,7 +1862,7 @@ class FamilyAppPanel extends HTMLElement {
     const label = day.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
     const prefix = (this._cfg().nanny || {}).prefix || "Nanny";
     const [a, b] = this._nannyTime();
-    if (!window.confirm(`${prefix} ${name} für ${label}, ${a}–${b} Uhr, im Kalender eintragen?`)) return;
+    if (!await faAsk(`${prefix} ${name} für ${label}, ${a}–${b} Uhr, im Kalender eintragen?`)) return;
     const pad = (n) => String(n).padStart(2, "0");
     const ymd = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
     try {
@@ -1838,7 +1872,7 @@ class FamilyAppPanel extends HTMLElement {
       this._loadWeek(true);
     } catch (err) {
       console.error("Family App: Nanny eintragen fehlgeschlagen", err);
-      window.alert("Der Termin konnte nicht eingetragen werden.");
+      faAsk("Der Termin konnte nicht eingetragen werden.", "OK", null);
     }
   }
 
@@ -1995,7 +2029,7 @@ class FamilyAppPanel extends HTMLElement {
     if (!cal || !this._hass.callWS) return;
     const day = this._dayBounds(off), next = this._dayBounds(off + 1);
     const label = day.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
-    if (!window.confirm(`${label}: keine Nanny nötig? Das wird als ganztägiger Termin im Kalender eingetragen.`)) return;
+    if (!await faAsk(`${label}: keine Nanny nötig? Das wird als ganztägiger Termin im Kalender eingetragen.`)) return;
     const pad = (n) => String(n).padStart(2, "0");
     const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     try {
@@ -2005,7 +2039,7 @@ class FamilyAppPanel extends HTMLElement {
       this._loadWeek(true);
     } catch (err) {
       console.error("Family App: Eintrag fehlgeschlagen", err);
-      window.alert("Der Termin konnte nicht eingetragen werden.");
+      faAsk("Der Termin konnte nicht eingetragen werden.", "OK", null);
     }
   }
 
