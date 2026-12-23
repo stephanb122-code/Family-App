@@ -59,6 +59,9 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Eingabefeld „Was soll ich eintragen?“ auf der Seite „Assistent“ (tippen oder per Tastatur-Mikrofon diktieren)
 - Hinweis, wenn der Assistent nichts zum Eintragen gefunden hat (dazu Dienst ab 0.2.0)
 
+**0.10.1 – Mehrtägige Termine**
+- Beim Ändern eines Vorschlags: Beginn- und Enddatum, Uhrzeiten nur wenn nicht ganztägig
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:

@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.10.0";
+const VERSION = "0.10.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -136,6 +136,7 @@ const BASE_CSS = `
   @media (prefers-color-scheme: dark) { .todaybtn { color:#0f141b; } }
   /* Assistent */
   .uplrow { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:520px; }
+  .form [hidden] { display:none !important; }
   .txtbox { display:flex; gap:10px; align-items:stretch; max-width:720px; margin-bottom:14px; }
   .txtbox textarea { flex:1; min-width:0; border:1px solid var(--fa-line); border-radius:14px; padding:12px 14px; font:inherit; font-size:15px; background:var(--fa-card); color:inherit; resize:vertical; min-height:52px; }
   .txtbox .uplbtn { flex:0 0 auto; padding:0 18px; }
@@ -540,6 +541,8 @@ class FamilyAppPanel extends HTMLElement {
 
   async _onChange(e) {
     if (e.target && e.target.type === "file") { this._uploadFiles(e.target); return; }
+    if (e.target && e.target.id === "ed-ganz") { const t = this.shadowRoot.querySelector("#ed-zeiten"); if (t) t.hidden = e.target.checked; return; }
+    if (e.target && e.target.id === "ed-datum") { const b = this.shadowRoot.querySelector("#ed-bisdatum"); if (b && (!b.value || b.value < e.target.value)) b.value = e.target.value; return; }
     const r = e.target.closest("input[type=range]");
     if (!r) return;
     const pct = Number(r.value);
@@ -876,8 +879,16 @@ class FamilyAppPanel extends HTMLElement {
     if (!v.start) return "ohne Datum";
     const s = new Date(v.start.length > 10 ? v.start : v.start + "T00:00:00");
     const d = s.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" });
-    if (v.ganztaegig || v.start.length <= 10) return d + " · ganztägig";
+    const fmtD = (x) => x.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" });
+    if (v.ganztaegig || v.start.length <= 10) {
+      if (v.ende && v.ende.slice(0, 10) > v.start.slice(0, 10)) {
+        const e = new Date(v.ende.slice(0, 10) + "T00:00:00"); e.setDate(e.getDate() - 1);
+        if (this._ymd(e) > v.start.slice(0, 10)) return `${d} – ${fmtD(e)} · ganztägig`;
+      }
+      return d + " · ganztägig";
+    }
     const e = v.ende && v.ende.length > 10 ? new Date(v.ende) : null;
+    if (e && v.ende.slice(0, 10) !== v.start.slice(0, 10)) return `${d}, ${this._fmtTime(s)} – ${fmtD(e)}, ${this._fmtTime(e)}`;
     return `${d} · ${this._fmtTime(s)}${e ? "–" + this._fmtTime(e) : ""}`;
   }
 
@@ -967,10 +978,19 @@ class FamilyAppPanel extends HTMLElement {
       const allDay = r.querySelector("#ed-ganz").checked;
       v.ganztaegig = allDay;
       const d = r.querySelector("#ed-datum").value;
+      let d2 = r.querySelector("#ed-bisdatum").value || d;
       const t1 = r.querySelector("#ed-von").value, t2 = r.querySelector("#ed-bis").value;
       if (!d) { r.querySelector(".formerr").textContent = "Bitte ein Datum wählen."; return; }
-      v.start = allDay ? d : `${d}T${t1 || "09:00"}`;
-      v.ende = allDay ? "" : `${d}T${t2 || t1 || "10:00"}`;
+      if (d2 < d) { r.querySelector(".formerr").textContent = "Das Ende liegt vor dem Beginn."; return; }
+      if (allDay) {
+        // Kalender erwarten bei ganztägigen Terminen das Ende als Folgetag
+        const e = new Date(d2 + "T00:00:00"); e.setDate(e.getDate() + 1);
+        v.start = d; v.ende = this._ymd(e);
+      } else {
+        v.start = `${d}T${t1 || "09:00"}`;
+        v.ende = `${d2}T${t2 || t1 || "10:00"}`;
+        if (v.ende <= v.start) { r.querySelector(".formerr").textContent = "Das Ende liegt vor dem Beginn."; return; }
+      }
       const ep = r.querySelector("#ed-ein").value.trim();
       v.einpacken = ep ? ep.split(",").map((x) => x.trim()).filter(Boolean) : [];
     }
@@ -987,16 +1007,19 @@ class FamilyAppPanel extends HTMLElement {
     const date = (v.start || "").slice(0, 10);
     const t1 = v.start && v.start.length > 10 ? v.start.slice(11, 16) : "";
     const t2 = v.ende && v.ende.length > 10 ? v.ende.slice(11, 16) : "";
-    const allDay = v.ganztaegig || (v.start && v.start.length <= 10);
+    const allDay = !!(v.ganztaegig || (v.start && v.start.length <= 10));
+    let endDate = (v.ende || "").slice(0, 10) || date;
+    if (allDay && v.ende && v.ende.length <= 10 && v.ende > date) { const e = new Date(v.ende + "T00:00:00"); e.setDate(e.getDate() - 1); endDate = this._ymd(e); }
+    if (endDate < date) endDate = date;
     return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Vorschlag ändern">
       <div class="sheet-head"><h3>${isTask ? "Aufgabe" : "Termin"} ändern</h3><button class="close" data-act="vcancel">Abbrechen</button></div>
       <div class="form">
         <label>Titel<input id="ed-titel" value="${esc(v.titel)}"></label>
         <label>Für<select id="ed-person">${names.map((n) => `<option ${n === v.person ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
         ${isTask ? `<label>Fällig am<input id="ed-faellig" type="date" value="${esc(v.faellig || "")}"></label>` : `
-          <label>Datum<input id="ed-datum" type="date" value="${esc(date)}"></label>
+          <div class="two"><label>Beginn<input id="ed-datum" type="date" value="${esc(date)}"></label><label>Ende<input id="ed-bisdatum" type="date" value="${esc(endDate)}"></label></div>
           <label class="chk"><input id="ed-ganz" type="checkbox" ${allDay ? "checked" : ""}> ganztägig</label>
-          <div class="two"><label>Von<input id="ed-von" type="time" value="${esc(t1)}"></label><label>Bis<input id="ed-bis" type="time" value="${esc(t2)}"></label></div>
+          <div class="two" id="ed-zeiten" ${allDay ? "hidden" : ""}><label>Von (Uhrzeit)<input id="ed-von" type="time" value="${esc(t1)}"></label><label>Bis (Uhrzeit)<input id="ed-bis" type="time" value="${esc(t2)}"></label></div>
           <label>Einpacken (mit Komma getrennt)<input id="ed-ein" value="${esc((v.einpacken || []).join(", "))}"></label>`}
         <div class="formerr"></div>
         <button class="savebtn" data-act="vsave">Speichern und übernehmen</button>

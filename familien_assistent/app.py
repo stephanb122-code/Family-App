@@ -25,7 +25,7 @@ from pathlib import Path
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 MEDIA_ROOT = Path("/media")
@@ -169,7 +169,8 @@ class Assistent:
             "Regeln:",
             "- Nur was im Inhalt steht, nichts erfinden. Ist nichts Verwertbares drin, gib eine leere Liste zurück.",
             "- Fehlt das Jahr, nimm das nächste passende Datum ab heute.",
-            "- Ohne Uhrzeit ist ein Termin ganztägig (start und ende als JJJJ-MM-TT, ende = Folgetag).",
+            "- Ohne Uhrzeit ist ein Termin ganztägig (start und ende als JJJJ-MM-TT, ende = Tag nach dem letzten Tag; eintägig also Folgetag).",
+            "- Mehrtägiges (Urlaub, Reise, Ferien, Klassenfahrt) ist EIN Eintrag von erstem bis letztem Tag, nicht ein Eintrag pro Tag.",
             "- Mit Uhrzeit: start und ende als JJJJ-MM-TTTHH:MM. Fehlt das Ende, nimm eine Stunde später.",
             "- 'einpacken': Dinge, die mitgebracht oder mitgegeben werden sollen (z. B. Laterne, Sportzeug, 5 Euro).",
             "- Aufgaben sind Dinge zum Erledigen mit Frist (Formular unterschreiben, Geld überweisen); 'faellig' als JJJJ-MM-TT.",
