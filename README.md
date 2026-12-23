@@ -66,6 +66,9 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Heute und Woche: Ort, 🎒 und 📝 direkt in der Liste; Antippen zeigt alle Details (Ort mit Karten-Link)
 - Eltern (Admins) können Einzeltermine ändern und löschen, bei Serien nur den einzelnen Termin löschen
 
+**0.11.1 – Nicht erreichbare Lampen**
+- Zimmer und Lampen bleiben sichtbar, wenn sie nicht erreichbar sind (z. B. Wandschalter aus), mit ⚠︎-Zeichen
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:

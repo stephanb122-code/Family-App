@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.11.0";
+const VERSION = "0.11.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -138,6 +138,9 @@ const BASE_CSS = `
   .uplrow { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:520px; }
   .form [hidden] { display:none !important; }
   .evbtn { cursor:pointer; }
+  .unreach { color:#d39a2c; font-weight:700; }
+  .tile.dead { opacity:.6; }
+  .row.lamp.dead .n { color:var(--fa-mute); }
   button.ev { width:100%; border:0; border-top:1px solid var(--fa-line); text-align:left; font:inherit; color:inherit; background:transparent; }
   .evd { display:flex; flex-direction:column; gap:10px; border-left:4px solid var(--pc); padding:4px 0 4px 14px; margin-bottom:16px; }
   .evd-row { display:flex; gap:10px; align-items:flex-start; font-size:15px; }
@@ -428,7 +431,9 @@ class FamilyAppPanel extends HTMLElement {
 
   _lightRooms() {
     const rooms = {};
-    for (const id of this._byDomain("light")) {
+    // auch nicht erreichbare Lampen zeigen (z. B. am Wandschalter aus), mit Hinweis
+    const lights = Object.keys(this._hass.states).filter((id) => id.startsWith("light.") && this._visible(id));
+    for (const id of lights) {
       // Hue-Raumgruppen (Lampengruppen) nicht doppelt zählen
       const st = this._hass.states[id];
       if (st.attributes && (Array.isArray(st.attributes.entity_id) || st.attributes.is_hue_group)) continue;
@@ -437,11 +442,13 @@ class FamilyAppPanel extends HTMLElement {
     }
     return Object.keys(rooms)
       .map((area) => {
-        const ids = rooms[area];
+        const all = rooms[area];
+        const off = all.filter((id) => this._hass.states[id].state === "unavailable");
+        const ids = all.filter((id) => !off.includes(id));
         const on = ids.filter((id) => this._hass.states[id].state === "on");
         const bri = on.map((id) => this._hass.states[id].attributes.brightness).filter((b) => typeof b === "number");
         const pct = bri.length ? Math.round((bri.reduce((a, b) => a + b, 0) / bri.length / 255) * 100) : null;
-        return { area, name: area === "_none" ? "Ohne Raum" : this._areaName(area), ids, on: on.length, pct };
+        return { area, name: area === "_none" ? "Ohne Raum" : this._areaName(area), ids, all, unreach: off.length, on: on.length, pct };
       })
       .sort((a, b) => (a.area === "_none") - (b.area === "_none") || a.name.localeCompare(b.name, "de"));
   }
@@ -604,6 +611,9 @@ class FamilyAppPanel extends HTMLElement {
 
   _lampRows(ids, roomName) {
     return ids.map((id) => {
+      if (this._hass.states[id].state === "unavailable") {
+        return `<div class="row lamp dead"><div class="lamp-top"><div class="t"><div class="n">${esc(this._lampName(id, roomName))} <span class="unreach">⚠︎</span></div><div class="s">nicht erreichbar</div></div></div></div>`;
+      }
       const on = this._hass.states[id].state === "on";
       const pend = this._pendingBri && this._pendingBri[id];
       const pct = pend != null ? pend : this._pctOf(id);
@@ -633,10 +643,11 @@ class FamilyAppPanel extends HTMLElement {
       const avg = pend != null ? pend : r.on ? (r.pct != null ? r.pct : 100) : 0;
       body = (dimIds.length ? `<div class="roomdim"><div class="n">Ganzer Raum</div>
           <div class="slider"><input type="range" min="0" max="100" step="1" value="${avg}" data-ids="${esc(dimIds.join(","))}" aria-label="Helligkeit ganzer Raum"><span class="pct">${avg} %</span></div></div>` : "")
-        + `<div class="group">Lampen</div><div class="list">${this._lampRows(r.ids, r.name)}</div>`;
+        + (r.unreach ? `<div class="info">⚠︎ ${r.unreach === r.all.length ? "Die Lampen sind" : r.unreach + " Lampe" + (r.unreach === 1 ? " ist" : "n sind")} nicht erreichbar – meist ist der Wandschalter aus.</div>` : "")
+        + `<div class="group">Lampen</div><div class="list">${this._lampRows(r.all, r.name)}</div>`;
     } else {
       title = "Einzelne Lampen";
-      body = rooms.map((r) => `<div class="group">${esc(r.name)}</div><div class="list">${this._lampRows(r.ids, r.name)}</div>`).join("");
+      body = rooms.map((r) => `<div class="group">${esc(r.name)}</div><div class="list">${this._lampRows(r.all, r.name)}</div>`).join("");
     }
     return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
       <div class="sheet-head"><h3>${esc(title)}</h3><button class="close" data-act="close">Fertig</button></div>
@@ -646,6 +657,7 @@ class FamilyAppPanel extends HTMLElement {
   async _toggleRoom(area) {
     const room = this._lightRooms().find((r) => r.area === area);
     if (!room || this._busy[area]) return;
+    if (!room.ids.length) { this._sheet = { kind: "room", area }; this._queue(); return; }
     this._busy[area] = true; this._queue();
     try {
       await this._hass.callService("light", room.on ? "turn_off" : "turn_on", { entity_id: room.ids });
@@ -2095,10 +2107,12 @@ class FamilyAppPanel extends HTMLElement {
 
     const tiles = rooms.length
       ? rooms.map((r) => {
-          const state = r.on ? `An${r.pct != null ? " · " + r.pct + " %" : ""}${r.ids.length > 1 && r.on < r.ids.length ? " · " + r.on + " von " + r.ids.length : ""}` : "Aus";
-          return `<button class="tile ${r.on ? "on" : ""} ${this._busy[r.area] ? "busy" : ""}" data-act="room" data-area="${esc(r.area)}"
-            aria-pressed="${r.on ? "true" : "false"}"><span class="n">${esc(r.name)}</span><span class="s">${state}</span></button>`;
-        }).join("") + `<button class="tile more" data-act="all"><span class="n">Einzelne Lampen</span><span class="s">${rooms.reduce((a, r) => a + r.ids.length, 0)} Lampen anzeigen</span></button>`
+          const dead = !r.ids.length;
+          let state = dead ? "nicht erreichbar" : r.on ? `An${r.pct != null ? " · " + r.pct + " %" : ""}${r.ids.length > 1 && r.on < r.ids.length ? " · " + r.on + " von " + r.ids.length : ""}` : "Aus";
+          if (!dead && r.unreach) state += ` · ${r.unreach} nicht erreichbar`;
+          return `<button class="tile ${r.on ? "on" : ""} ${dead ? "dead" : ""} ${this._busy[r.area] ? "busy" : ""}" data-act="room" data-area="${esc(r.area)}"
+            aria-pressed="${r.on ? "true" : "false"}"><span class="n">${esc(r.name)}${r.unreach ? ' <span class="unreach" title="nicht erreichbar">⚠︎</span>' : ""}</span><span class="s">${state}</span></button>`;
+        }).join("") + `<button class="tile more" data-act="all"><span class="n">Einzelne Lampen</span><span class="s">${rooms.reduce((a, r) => a + r.all.length, 0)} Lampen anzeigen</span></button>`
       : `<div class="empty">Keine Lampen gefunden.</div>`;
 
     const rows = climates.length
