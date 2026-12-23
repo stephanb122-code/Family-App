@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.12.0";
+const VERSION = "0.12.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -893,7 +893,7 @@ class FamilyAppPanel extends HTMLElement {
         }
         if (files.length) return this._uploadFiles({ files });
         if (text.trim()) return this._pasteText(text);
-        FA_UPL.msg = null; FA_UPL.err = "In der Zwischenablage ist nichts, was ich lesen kann. Mach einen Screenshot oder kopiere einen Text.";
+        FA_UPL.msg = null; FA_UPL.err = /Android/i.test(navigator.userAgent) ? "In der Zwischenablage ist kein Bild. Android legt Screenshots nur in der Galerie ab – tippe auf „📄 Datei“, dort steht der Screenshot ganz oben. Oder in der Galerie: Bild öffnen → ⋮ → „In Zwischenablage kopieren“." : "In der Zwischenablage ist nichts, was ich lesen kann. Kopiere ein Bild oder einen Text und versuche es noch einmal.";
         return this._queue();
       }
       if (cb && cb.readText) {
