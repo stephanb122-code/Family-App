@@ -96,6 +96,8 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Tablet: rechts offene Vorschläge und Aufgaben
 - Braucht den Familien-Assistenten ab 0.3.0
 - 0.15.1: Eingabe auch bei kurzem Verlauf unten am Daumen
+- 0.15.2: Links werden gelesen (Dienst 0.3.1), Vorschau beim Einfügen, am Computer kein Foto-Knopf
+- 0.15.3: Hinweis „Es ist dunkel“ erst 30 Minuten vorher (`home.dark_hint_minutes`)
 
 ## Einstellungen
 

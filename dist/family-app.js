@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.15.2";
+const VERSION = "0.15.3";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -2228,6 +2228,9 @@ class FamilyAppPanel extends HTMLElement {
     const at = new Date(set.getTime() - 15 * 60000);
     const now = new Date();
     if (at.toDateString() !== now.toDateString() || at < now) return "";
+    // erst 30 Minuten vorher ankündigen (Einstellung home.dark_hint_minutes)
+    const lead = Number(this._zCfg().dark_hint_minutes || 30);
+    if (at.getTime() - now.getTime() > lead * 60000) return "";
     const anyone = this._whoList().some((p) => p.here);
     return `<div class="zhint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 4v4M5 9l2 2M19 9l-2 2"/></svg>
       <span>„Es ist dunkel“ startet heute automatisch um <b>${this._hhmm(at)}</b>${anyone ? "" : ", sobald jemand zu Hause ist"}.</span>
