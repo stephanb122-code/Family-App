@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.13.1";
+const VERSION = "0.14.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -137,6 +137,80 @@ const BASE_CSS = `
   /* Assistent */
   .uplrow { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin-bottom:14px; max-width:720px; }
   .form [hidden] { display:none !important; }
+  /* Zuhause (Fokussiert) */
+  .zhead { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; flex-wrap:nowrap; }
+  .zhead h1 { margin:0; }
+  .zstatus { display:flex; align-items:center; gap:12px; flex:none; }
+  .wide .zstatus { background:var(--fa-card); border-radius:999px; padding:5px 14px 5px 18px; }
+  .zwho { border:0; background:transparent; padding:0 0 0 6px; display:flex; align-items:center; gap:8px; color:var(--fa-ink); cursor:pointer; }
+  .zwho .zn { font-size:14px; font-weight:600; color:var(--fa-mute); }
+  .zc { border-radius:50%; box-sizing:border-box; display:flex; align-items:center; justify-content:center; font-weight:700; margin-left:-6px; flex:none; letter-spacing:-.3px; }
+  .zwholist .zc, .zc.big { margin-left:0; }
+  .zc.zcv { width:38px; height:38px; background:var(--fa-btn); color:var(--fa-accent); }
+  .zc svg, .zhint svg, .zscene svg, .alloff svg, .zvcard svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  .zdiv { width:1px; height:28px; background:var(--fa-line); }
+  .zvac { border:0; background:transparent; padding:0; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:11px; font-weight:600; color:var(--fa-mute); cursor:pointer; }
+  .sw.small { width:38px; height:22px; border-radius:11px; display:block; }
+  .sw.small::after { top:3px; left:3px; width:16px; height:16px; }
+  .sw.small.on::after { left:19px; }
+  .zhint { display:flex; align-items:center; gap:10px; background:#fff7e8; color:#5a4520; border-radius:16px; padding:10px 12px 10px 14px; font-size:13px; margin-bottom:14px; }
+  .zhint span { flex:1; } .zhint svg { color:#a8731f; }
+  .zhint button { border:0; background:#fff; color:#5a4520; border-radius:999px; padding:8px 14px; font-weight:650; font-size:13px; cursor:pointer; }
+  @media (prefers-color-scheme: dark) { .zhint { background:#3a3324; color:#e6cf9f; } .zhint svg { color:#e6cf9f; } .zhint button { background:#4a412e; color:#f1e7d3; } }
+  .zcols { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:28px; align-items:start; }
+  .zcols.urlaub { grid-template-columns:400px minmax(0,1fr); }
+  .narrow .zcols, .narrow .zcols.urlaub { grid-template-columns:minmax(0,1fr); gap:18px; }
+  .zmain, .zside { display:flex; flex-direction:column; gap:18px; min-width:0; }
+  .zscenes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+  .zscene { border:0; border-radius:20px; background:var(--fa-card); color:var(--fa-ink); height:84px; padding:14px 12px; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; text-align:left; font-size:14px; font-weight:650; cursor:pointer; }
+  .wide .zscene { height:92px; font-size:17px; padding:16px 18px; }
+  .zscene.on { background:var(--fa-accent); color:#fff; }
+  .zsh { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .zsh h2 { margin:0; } .zsh h2 small { font-size:14px; font-weight:500; color:var(--fa-mute); }
+  .zsmall { font-size:12px; color:var(--fa-mute); }
+  .alloff { border:0; background:var(--fa-ink); color:var(--fa-bg); border-radius:999px; padding:9px 16px; font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .alloff svg { width:16px; height:16px; stroke-width:2; }
+  .zl { min-height:70px; justify-content:space-between; padding:12px 14px 10px; }
+  .zl-top { display:flex; justify-content:space-between; align-items:center; gap:6px; width:100%; }
+  .zbar { display:block; width:100%; height:5px; border-radius:3px; background:var(--fa-btn); overflow:hidden; }
+  .zbar span { display:block; height:100%; background:#c4923a; border-radius:3px; }
+  .tile.dead { opacity:.6; }
+  .linkbtn.inline { display:inline; padding:0; font-size:12px; }
+  .zheats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .zheat { background:var(--fa-card); border-radius:16px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
+  .zh-t { display:flex; flex-direction:column; } .zh-t b { font-size:14px; font-weight:650; } .zh-t span { font-size:12px; color:var(--fa-mute); }
+  .zh-c { display:flex; align-items:center; justify-content:space-between; }
+  .zh-v { font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .zheat .step { width:36px; height:36px; font-size:19px; }
+  .zheats.compact { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .zheat.compact { flex-direction:row; align-items:center; gap:8px; padding:8px 10px 8px 14px; }
+  .zheat.compact .zh-t { flex:1; min-width:0; }
+  .zheat.compact .zh-c { gap:6px; } .zheat.compact .zh-v { font-size:16px; min-width:44px; text-align:center; }
+  .narrow .zheats.compact { grid-template-columns:minmax(0,1fr); gap:6px; }
+  .zminis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .zmini { border:0; border-radius:12px; background:var(--fa-card); color:var(--fa-ink); height:46px; padding:0 10px; display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; text-align:left; cursor:pointer; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .zmini i { width:8px; height:8px; border-radius:50%; background:var(--fa-line); flex:none; }
+  .zmini.on { background:var(--fa-on); color:var(--fa-on-ink); } .zmini.on i { background:#c4923a; }
+  .zmini.dead { opacity:.55; }
+  .zvcard { background:var(--fa-accent); color:#fff; border-radius:22px; padding:16px 18px; }
+  .zvc-top { display:flex; align-items:center; gap:12px; font-size:19px; } .zvc-top b { flex:1; }
+  .zvcard p { margin:10px 0 0; font-size:14px; line-height:1.4; opacity:.9; }
+  .zvcard .sw.on { background:#9fc2f5; }
+  .zdot { width:10px; height:10px; border-radius:50%; background:#b8c1cc; flex:none; } .zdot.ok { background:#3f8f5a; } .zdot.warn { background:#d39a2c; } .zdot.bad { background:#c0392b; }
+  .zrow { width:100%; border:0; background:transparent; text-align:left; color:inherit; font:inherit; cursor:pointer; }
+  .chev { color:var(--fa-mute); }
+  .zcams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .zcam { margin:0; display:flex; flex-direction:column; gap:4px; }
+  .zcam img, .zcam-off { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:14px; background:var(--fa-btn); }
+  .zcam-off { display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--fa-mute); }
+  .zcam figcaption { font-size:12px; color:var(--fa-mute); }
+  .zstate { background:#e6f2ea; color:#245c37; border-radius:14px; padding:10px 14px; font-size:13px; margin-bottom:12px; }
+  .zstate.empty { background:var(--fa-info); color:var(--fa-mute); }
+  @media (prefers-color-scheme: dark) { .zstate { background:#1f3527; color:#a9d8b8; } }
+  .zst { font-weight:500; color:var(--fa-mute); } .zst.here { color:#2f7a48; }
+  .zauto { font-size:11px; color:var(--fa-mute); flex:none; }
+  .sheet .list + .list { margin-top:12px; }
+
   .evbtn { cursor:pointer; }
   .unreach { color:#d39a2c; font-weight:700; }
   .tile.dead { opacity:.6; }
@@ -301,6 +375,7 @@ const ICONS = {
   zuhause: '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>',
   assistent: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
   mehr: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  urlaub: '<path d="M4 8h16v12H4zM9 8V5h6v3M4 13h16"/>',
 };
 const icon = (k) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
@@ -552,6 +627,12 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "mode") this._toggleMode(el.dataset.id);
     else if (act === "temp") this._stepTemp(el.dataset.id, Number(el.dataset.dir));
     else if (act === "alloff") this._allOff();
+    else if (act === "zwho") { this._sheet = { kind: "who" }; this._queue(); }
+    else if (act === "zvac") this._toggleVacation();
+    else if (act === "zmode") this._toggleEntity(el.dataset.id);
+    else if (act === "scene") this._hass.callService("scene", "turn_on", { entity_id: el.dataset.id }).catch((e) => console.error(e));
+    else if (act === "zheat") { this._heatOpenState = !this._heatOpen(); try { localStorage.setItem("family-app-heat-open", this._heatOpenState ? "1" : "0"); } catch (_) {} this._queue(); }
+    else if (act === "zsys") { this._page = "mehr"; this._module = "system"; this._loadSystem(true); this._queue(); }
     else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; if (this._page === "assistent") this._loadAssist(true); this._queue(); }
     else if (act === "day") this._goDay(Number(el.dataset.d));
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
@@ -681,6 +762,7 @@ class FamilyAppPanel extends HTMLElement {
     let title, body;
     if (this._sheet.kind === "book" || this._sheet.kind === "edit") return "";
     if (this._sheet.kind === "evd") return this._evDetailSheet();
+    if (this._sheet.kind === "who") return this._whoSheet();
     if (this._sheet.kind === "evedit") return this._evEditSheet();
     if (this._sheet.kind === "room") {
       const r = rooms.find((x) => x.area === this._sheet.area);
@@ -741,7 +823,7 @@ class FamilyAppPanel extends HTMLElement {
   /* --- Darstellung --- */
   _nav() {
     const items = [
-      ["heute", "Heute", true], ["woche", "Woche", true], ["zuhause", "Zuhause", true],
+      ["heute", "Heute", true], ["woche", "Woche", true], ["zuhause", this._hass && this._vacation() ? "Urlaub" : "Zuhause", true],
       ["assistent", "Assistent", true], ["mehr", "Mehr", true],
     ];
     const wide = !this._isNarrow();
@@ -751,7 +833,7 @@ class FamilyAppPanel extends HTMLElement {
       ${items.map(([k, label, ready]) => `
         <button data-act="nav" data-page="${k}" ${k === this._page ? 'aria-current="page"' : ""} ${ready ? "" : "disabled"}
           title="${ready ? "" : "kommt bald"}">
-          ${this._style === "md" || !wide ? `<span class="pill">${icon(k)}</span>` : icon(k)}
+          ${(() => { const ic = icon(k === "zuhause" && label === "Urlaub" ? "urlaub" : k); return this._style === "md" || !wide ? `<span class="pill">${ic}</span>` : ic; })()}
           <span>${label}</span>
         </button>`).join("")}
     </nav>`;
@@ -1605,6 +1687,249 @@ class FamilyAppPanel extends HTMLElement {
   }
 
 
+  /* ---------- Seite „Zuhause“ (Fokussiert) ---------- */
+  _zCfg() { return this._cfg().home || {}; }
+  _st(id) { return id && this._hass.states[id]; }
+  _isOn(id) { const s = this._st(id); return !!(s && s.state === "on"); }
+  _hhmm(d) { return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }
+  _famCalEvent() {
+    // laufender (oder nächster) Termin im Familienkalender, wie HA ihn am Kalender meldet
+    const s = this._st(this._familyCal());
+    if (!s || !s.attributes || !s.attributes.message) return null;
+    const a = s.attributes;
+    return { on: s.state === "on", title: String(a.message), start: a.start_time ? new Date(String(a.start_time).replace(" ", "T")) : null, end: a.end_time ? new Date(String(a.end_time).replace(" ", "T")) : null };
+  }
+
+  _whoList() {
+    const h = this._hass, cfg = this._zCfg(), ppl = this._people();
+    const color = (name, fb) => { const p = ppl.find((x) => x.name === name); return (p && p.color) || fb; };
+    const out = [];
+    const persons = cfg.persons || [{ name: "Stephan", ini: "S", entity: "person.stephan" }, { name: "Frauke", ini: "F", entity: "person.frauke" }];
+    for (const p of persons) {
+      const s = this._st(p.entity);
+      if (!s) continue;
+      const home = s.state === "home";
+      const src = this._st(s.attributes.source);
+      const how = src && src.attributes.source_type === "gps" ? "über GPS erkannt" : "über WLAN erkannt";
+      const since = new Date(s.last_changed);
+      const sameDay = since.toDateString() === new Date().toDateString();
+      out.push({ key: p.entity, name: p.name, ini: p.ini || p.name[0], color: p.color || color(p.name, "#4d6b8a"), here: home, always: true, auto: true,
+        st: home ? "zu Hause" : "unterwegs", info: `seit ${sameDay ? this._hhmm(since) : since.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" }) + ", " + this._hhmm(since)} · ${how}` });
+    }
+    const ev = this._famCalEvent();
+    const nan = this._cfg().nanny || {};
+    const nPrefix = String(nan.prefix || "Nanny").toLowerCase();
+    const extras = cfg.extras || [
+      { name: "Mara", ini: "Ma", entity: "input_boolean.mara_ist_da" },
+      { name: "Marten", ini: "Mt", entity: "input_boolean.marten_ist_da" },
+      { name: "Nanny", ini: "N", entity: "input_boolean.nanny_ist_da", kind: "nanny" },
+      { name: "Putzfrau", ini: "P", entity: "input_boolean.putzfrau_ist_da", kind: "clean" },
+    ];
+    for (const x of extras) {
+      if (!this._st(x.entity)) continue;
+      const here = this._isOn(x.entity);
+      let ini = x.ini, col = x.color || color(x.name, "#5d6878"), st = here ? "da" : "nicht da", info = here ? "von Hand" : "";
+      if (x.kind === "nanny") {
+        col = x.color || "#7d5fbf";
+        if (ev && ev.on && ev.title.toLowerCase().startsWith(nPrefix)) {
+          const who = this._nannyName(ev.title) || "";
+          if (who) { ini = who[0].toUpperCase(); st = who; col = this._nannyColor(who) || col; }
+          info = `heute ${this._hhmm(ev.start)}–${this._hhmm(ev.end)} Uhr · laut Kalender`;
+        } else if (!here) info = "laut Kalender, sonst von Hand";
+      }
+      if (x.kind === "clean") {
+        col = x.color || this._cfg().household_color || "#8a6a3a";
+        if (ev && ev.on && /putz/i.test(ev.title)) info = `heute ${this._hhmm(ev.start)}–${this._hhmm(ev.end)} Uhr · laut Kalender`;
+        else if (!here) info = ev && !ev.on && /putz/i.test(ev.title) && ev.start ? `nächstes Mal ${ev.start.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}, ${this._hhmm(ev.start)} Uhr` : "laut Kalender, sonst von Hand";
+      }
+      if (!x.kind && !here) info = "zum Einschalten antippen";
+      out.push({ key: x.entity, name: x.name, ini, color: col, here, always: false, auto: false, st, info, entity: x.entity });
+    }
+    return out;
+  }
+
+  _vacation() { return this._isOn(this._zCfg().vacation || "input_boolean.urlaubsmodus"); }
+
+  _circle(p, size) {
+    const s = size || 30;
+    const style = p.here ? `background:${p.color};color:#fff;border:2px solid var(--fa-bg)` : `background:var(--fa-bg);color:${p.color};border:2px dashed ${p.color}`;
+    return `<span class="zc" style="width:${s}px;height:${s}px;font-size:${Math.round(s / 3)}px;${style}">${esc(p.ini)}</span>`;
+  }
+
+  _zHeader(title, vac) {
+    const who = this._whoList();
+    const shown = who.filter((p) => p.always || p.here);
+    const n = who.filter((p) => p.here).length;
+    const label = shown.map((p) => `${p.name} ${p.here ? "da" : "weg"}`).join(", ");
+    return `<header class="zhead">
+      <h1>${esc(title)}</h1>
+      <div class="zstatus">
+        <button class="zwho" data-act="zwho" aria-label="Wer ist da: ${esc(label)}">${shown.map((p) => this._circle(p, this._isNarrow() ? 30 : 34)).join("")}${this._isNarrow() ? "" : `<span class="zn">${n} da</span>`}</button>
+        <span class="zdiv"></span>
+        <button class="zvac" data-act="zvac" role="switch" aria-checked="${vac}"><span class="sw ${vac ? "on" : ""} small"></span><span>Urlaub</span></button>
+      </div>
+    </header>`;
+  }
+
+  _darkHint() {
+    const sun = this._st("sun.sun");
+    if (!sun || !sun.attributes.next_setting) return "";
+    const set = new Date(sun.attributes.next_setting);
+    const at = new Date(set.getTime() - 15 * 60000);
+    const now = new Date();
+    if (at.toDateString() !== now.toDateString() || at < now) return "";
+    const anyone = this._whoList().some((p) => p.here);
+    return `<div class="zhint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 4v4M5 9l2 2M19 9l-2 2"/></svg>
+      <span>„Es ist dunkel“ startet heute automatisch um <b>${this._hhmm(at)}</b>${anyone ? "" : ", sobald jemand zu Hause ist"}.</span>
+      <button data-act="scene" data-id="${esc(this._zCfg().dark_scene || "scene.es_ist_dunkel")}">Jetzt</button></div>`;
+  }
+
+  _scenes() {
+    const list = this._zCfg().scenes || [
+      { name: "Es ist dunkel", entity: "scene.es_ist_dunkel", icon: "M3 18h18M7 18a5 5 0 0 1 10 0M12 4v4M5 9l2 2M19 9l-2 2" },
+      { name: "Wir essen", entity: "scene.wir_essen", icon: "M7 3v8a2 2 0 0 0 2 2v8M5 3v5a2 2 0 0 0 4 0V3M17 21V3c-2 1-3 3-3 6v4h3" },
+      { name: "Gute Nacht", entity: "scene.gute_nacht", icon: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" },
+    ];
+    const items = list.filter((s) => this._st(s.entity));
+    // die zuletzt (heute) gestartete Szene hervorheben
+    const today = new Date().toDateString();
+    let last = null, lastT = 0;
+    for (const s of items) { const t = new Date(this._st(s.entity).state).getTime(); if (isFinite(t) && new Date(t).toDateString() === today && t > lastT) { lastT = t; last = s.entity; } }
+    return items.map((s) => `<button class="zscene ${s.entity === last ? "on" : ""}" data-act="scene" data-id="${esc(s.entity)}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${esc(s.icon || "M12 3v3M12 18v3M3 12h3M18 12h3")}"/></svg><span>${esc(s.name)}</span></button>`).join("");
+  }
+
+  _zLights(compact) {
+    const rooms = this._lightRooms();
+    if (!rooms.length) return `<div class="empty">Keine Lampen gefunden.</div>`;
+    return rooms.map((r) => {
+      const dead = !r.ids.length;
+      if (compact) return `<button class="zmini ${r.on ? "on" : ""} ${dead ? "dead" : ""}" data-act="room" data-area="${esc(r.area)}" aria-pressed="${r.on ? "true" : "false"}"><i></i>${esc(r.name)}${r.unreach ? ' <span class="unreach">⚠︎</span>' : ""}</button>`;
+      const pct = r.on ? (r.pct != null ? r.pct : 100) : 0;
+      const right = dead ? "⚠︎" : r.on ? (r.pct != null ? r.pct + " %" : "An") : "Aus";
+      return `<button class="tile zl ${r.on ? "on" : ""} ${dead ? "dead" : ""} ${this._busy[r.area] ? "busy" : ""}" data-act="room" data-area="${esc(r.area)}" aria-pressed="${r.on ? "true" : "false"}">
+        <span class="zl-top"><span class="n">${esc(r.name)}${r.unreach && !dead ? ' <span class="unreach">⚠︎</span>' : ""}</span><span class="s">${right}</span></span>
+        <span class="zbar"><span style="width:${pct}%"></span></span></button>`;
+    }).join("");
+  }
+
+  _zHeat(compact) {
+    const cl = this._climates();
+    if (!cl.length) return `<div class="empty">Keine Heizungen gefunden.</div>`;
+    return cl.map((c) => `<div class="zheat ${compact ? "compact" : ""}">
+      <div class="zh-t"><b>${esc(c.name)}</b><span>ist ${fmtTemp(c.cur)}°${c.off ? " · aus" : ""}</span></div>
+      <div class="zh-c"><button class="step" data-act="temp" data-id="${esc(c.id)}" data-dir="-1" aria-label="${esc(c.name)} kälter">−</button>
+      <span class="zh-v">${fmtTemp(c.target)}°</span>
+      <button class="step" data-act="temp" data-id="${esc(c.id)}" data-dir="1" aria-label="${esc(c.name)} wärmer">+</button></div></div>`).join("");
+  }
+
+  _heatOpen() {
+    if (this._heatOpenState != null) return this._heatOpenState;
+    try { const v = localStorage.getItem("family-app-heat-open"); if (v != null) return v === "1"; } catch (_) {}
+    const m = new Date().getMonth() + 1;
+    return !(m >= 5 && m <= 9);   // im Sommer eingeklappt
+  }
+
+  _zuhause() {
+    const vac = this._vacation();
+    if (vac) return this._urlaubView();
+    const lightsOn = this._lightRooms().filter((r) => r.on).length;
+    const open = this._heatOpen();
+    const heat = this._climates();
+    const avg = heat.filter((c) => c.target != null).map((c) => Number(c.target));
+    const range = avg.length ? `${fmtTemp(Math.min(...avg))}–${fmtTemp(Math.max(...avg))} °C` : "";
+    const lightSec = `<section class="zsec"><div class="zsh"><h2>Licht <small>· ${lightsOn ? lightsOn + (lightsOn === 1 ? " Raum an" : " Räume an") : "alles aus"}</small></h2>
+        <button class="alloff" data-act="alloff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/></svg>Alles aus</button></div>
+        <div class="tiles ztiles">${this._zLights(false)}</div>
+        <div class="hint">Kurz tippen: an/aus · lange drücken: Helligkeit und einzelne Lampen · <button class="linkbtn inline" data-act="all">Einzelne Lampen</button></div></section>`;
+    const heatSec = `<section class="zsec"><div class="zsh"><h2>Heizung <small>· ${open ? "nach Plan" : range}</small></h2>
+        <button class="linkbtn" data-act="zheat">${open ? "Einklappen" : "Aufklappen"}</button></div>
+        ${open ? `<div class="zheats">${this._zHeat(false)}</div>` : ""}</section>`;
+    return `${this._zHeader("Zuhause", false)}
+      ${this._isNarrow() ? this._darkHint() : ""}
+      <div class="zcols">
+        <div class="zmain">${this._isNarrow() ? "" : this._darkHint()}<div class="zscenes">${this._scenes()}</div>${lightSec}</div>
+        <div class="zside">${heatSec}</div>
+      </div>
+      <div class="ver">Family App ${VERSION}</div>`;
+  }
+
+  _urlaubView() {
+    const cfg = this._zCfg();
+    const ev = this._famCalEvent();
+    let ret = "";
+    if (ev && ev.on && /urlaub/i.test(ev.title) && ev.end) {
+      const back = new Date(ev.end.getTime() - 12 * 3600000);
+      ret = `Rückkehr laut Kalender <b>${back.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}, ${this._hhmm(back)} Uhr</b> – dann geht der Modus von selbst aus und die Heizung läuft wieder nach Plan.`;
+    } else ret = "Läuft, bis du ihn ausschaltest oder jemand von euch nach Hause kommt.";
+    const simId = cfg.simulation || "automation.anwesenheitssimulation_im_urlaub";
+    const visitId = cfg.visitor || "input_boolean.jemand_ist_da";
+    const modes = [];
+    if (this._st(simId)) modes.push({ id: simId, n: "Licht wie bewohnt", s: "ab 17 Uhr zufällig an und aus", on: this._isOn(simId) });
+    if (this._st(visitId)) modes.push({ id: visitId, n: "Jemand schaut nach", s: "z. B. Blumen gießen – das Haus gilt solange als bewohnt", on: this._isOn(visitId) });
+    const heats = this._climates().map((c) => Number(c.target)).filter((x) => isFinite(x));
+    const tech = this._isAdmin() ? this._sysSummaryText() : "";
+    const cams = (cfg.cameras || ["camera.wohnzimmer_tapo_c210_04d6_sd_stream", "camera.tapo_c210_f11c_sd_stream"]).filter((id) => this._st(id));
+    const camHtml = cams.map((id) => {
+      const s = this._st(id);
+      const name = String(s.attributes.friendly_name || id).replace(/tapo_?c210_?\w*|SD Stream|HD Stream/gi, "").trim() || "Kamera";
+      const src = s.attributes.entity_picture ? s.attributes.entity_picture + "&t=" + Math.floor(Date.now() / 10000) : "";
+      return `<figure class="zcam">${src && s.state !== "unavailable" ? `<img src="${esc(src)}" alt="Kamerabild ${esc(name)}" loading="lazy">` : `<div class="zcam-off">Kamera nicht erreichbar</div>`}<figcaption>${esc(name)}</figcaption></figure>`;
+    }).join("");
+    const left = `<div class="zvcard"><div class="zvc-top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4zM9 8V5h6v3M4 13h16"/></svg><b>Urlaubsmodus an</b>
+        <button class="sw on" data-act="zvac" role="switch" aria-checked="true" aria-label="Urlaubsmodus"></button></div><p>${ret}</p></div>
+      <div class="list zmodes">
+        ${modes.map((m) => `<div class="row"><i class="zdot ${m.on ? "ok" : ""}"></i><div class="t"><div class="n">${esc(m.n)}</div><div class="s">${esc(m.s)}</div></div>
+          <button class="sw ${m.on ? "on" : ""}" data-act="zmode" data-id="${esc(m.id)}" role="switch" aria-checked="${m.on}" aria-label="${esc(m.n)}"></button></div>`).join("")}
+        <div class="row"><i class="zdot ok"></i><div class="t"><div class="n">Heizung abgesenkt</div><div class="s">${heats.length ? "zurzeit " + fmtTemp(Math.min(...heats)) + "–" + fmtTemp(Math.max(...heats)) + " °C" : ""}</div></div></div>
+        ${this._isAdmin() ? `<button class="row zrow" data-act="zsys"><i class="zdot ${/Problem/.test(tech) ? "bad" : /Hinweis/.test(tech) ? "warn" : "ok"}"></i><div class="t"><div class="n">Technik</div><div class="s">${esc(tech)}</div></div><span class="chev">›</span></button>` : ""}
+      </div>
+      ${camHtml ? `<div class="zcams">${camHtml}</div>` : ""}`;
+    const right = `<section class="zsec"><div class="zsh"><h2>Licht</h2><small class="zsmall">antippen = an/aus</small></div><div class="zminis">${this._zLights(true)}</div></section>
+      <section class="zsec"><div class="zsh"><h2>Heizung</h2><small class="zsmall">abgesenkt</small></div><div class="zheats compact">${this._zHeat(true)}</div></section>`;
+    if (!this._camTimer) this._camTimer = setInterval(() => { if (this._page === "zuhause" && this._vacation() && !this._sheet) this._queue(); }, 10000);
+    return `${this._zHeader("Urlaub", true)}
+      <div class="zcols urlaub"><div class="zside wide">${left}</div><div class="zmain">${right}</div></div>
+      <div class="ver">Family App ${VERSION}</div>`;
+  }
+
+  _whoSheet() {
+    const who = this._whoList();
+    const vac = this._vacation();
+    const occupied = who.some((p) => p.here);
+    const ev = this._famCalEvent();
+    const nextVac = ev && !ev.on && /urlaub/i.test(ev.title) && ev.start ? "nächster Urlaub laut Kalender: " + ev.start.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" }) : (vac ? "Heizung abgesenkt, Licht wie bewohnt" : "");
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Wer ist da">
+      <div class="sheet-head"><h3>Wer ist da</h3><button class="close" data-act="close">Fertig</button></div>
+      <div class="zstate ${occupied || vac ? "" : "empty"}">${vac ? "Urlaubsmodus ist an." : occupied ? "Das Haus gilt als <b>bewohnt</b> – Licht und Heizung laufen normal." : "<b>Niemand da</b> – Licht aus, Heizung abgesenkt."}</div>
+      <div class="list"><div class="row"><span class="zc big zcv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4zM9 8V5h6v3M4 13h16"/></svg></span>
+        <div class="t"><div class="n">Urlaubsmodus <span class="zst">· ${vac ? "an" : "aus"}</span></div>${nextVac ? `<div class="s">${esc(nextVac)}</div>` : ""}</div>
+        <button class="sw ${vac ? "on" : ""}" data-act="zvac" role="switch" aria-checked="${vac}" aria-label="Urlaubsmodus"></button></div></div>
+      <div class="list zwholist">${who.map((p) => `<div class="row">${this._circle(p, 38)}
+        <div class="t"><div class="n">${esc(p.name)} <span class="zst ${p.here ? "here" : ""}">· ${esc(p.st)}</span></div>${p.info ? `<div class="s">${esc(p.info)}</div>` : ""}</div>
+        ${p.auto ? '<span class="zauto">automatisch</span>' : `<button class="sw ${p.here ? "on" : ""}" data-act="zmode" data-id="${esc(p.entity)}" role="switch" aria-checked="${p.here}" aria-label="${esc(p.name)} da"></button>`}</div>`).join("")}</div>
+      <div class="hint">Nanny und Putzfrau gehen laut Kalender von selbst an und aus. Die Kinder schalten sich selbst ein, wenn sie allein zu Hause sind – dann laufen Licht und Heizung wieder normal. Von Hand Eingeschaltetes gilt bis zum Ende des Tages.</div>
+    </div></div>`;
+  }
+
+  async _toggleVacation() {
+    const id = this._zCfg().vacation || "input_boolean.urlaubsmodus";
+    const on = this._isOn(id);
+    const ok = await faAsk(on ? "Urlaubsmodus ausschalten?\nHeizung und Licht laufen dann wieder wie im Alltag." : "Urlaubsmodus einschalten?\nHeizung geht auf 16 °C (Kinderzimmer 18 °C), abends schaltet sich Licht wie bewohnt.", on ? "Ausschalten" : "Einschalten");
+    if (!ok) return;
+    try { await this._hass.callService("input_boolean", on ? "turn_off" : "turn_on", { entity_id: id }); }
+    catch (err) { console.error(err); faAsk("Das hat nicht geklappt.", "OK", null); }
+  }
+
+  async _toggleEntity(id) {
+    const s = this._st(id);
+    if (!s) return;
+    const dom = id.split(".")[0];
+    try { await this._hass.callService(dom === "automation" ? "automation" : "input_boolean", s.state === "on" ? "turn_off" : "turn_on", { entity_id: id }); }
+    catch (err) { console.error(err); faAsk("Das hat nicht geklappt.", "OK", null); }
+  }
+
+
   _allowCfg() { return this._cfg().allowance || {}; }
   _kids() { return (this._allowCfg().kids || []).filter((k) => k.list); }
   _kidCfg() {
@@ -2153,50 +2478,6 @@ class FamilyAppPanel extends HTMLElement {
       ${loading ? '<div class="empty">Lädt …</div>' : ""}
       ${this._evError ? `<div class="err">${esc(this._evError)}</div>` : ""}
       ${missing.length ? `<div class="hint">Noch kein Kalender verbunden: ${esc(missing.join(", "))}</div>` : ""}
-      <div class="ver">Family App ${VERSION}</div>`;
-  }
-
-  _zuhause() {
-    const rooms = this._lightRooms();
-    const climates = this._climates();
-    const people = this._presence();
-    const anyHome = people.some((p) => p.home);
-
-    const tiles = rooms.length
-      ? rooms.map((r) => {
-          const dead = !r.ids.length;
-          let state = dead ? "nicht erreichbar" : r.on ? `An${r.pct != null ? " · " + r.pct + " %" : ""}${r.ids.length > 1 && r.on < r.ids.length ? " · " + r.on + " von " + r.ids.length : ""}` : "Aus";
-          if (!dead && r.unreach) state += ` · ${r.unreach} nicht erreichbar`;
-          return `<button class="tile ${r.on ? "on" : ""} ${dead ? "dead" : ""} ${this._busy[r.area] ? "busy" : ""}" data-act="room" data-area="${esc(r.area)}"
-            aria-pressed="${r.on ? "true" : "false"}"><span class="n">${esc(r.name)}${r.unreach ? ' <span class="unreach" title="nicht erreichbar">⚠︎</span>' : ""}</span><span class="s">${state}</span></button>`;
-        }).join("") + `<button class="tile more" data-act="all"><span class="n">Einzelne Lampen</span><span class="s">${rooms.reduce((a, r) => a + r.all.length, 0)} Lampen anzeigen</span></button>`
-      : `<div class="empty">Keine Lampen gefunden.</div>`;
-
-    const rows = climates.length
-      ? climates.map((c) => `
-          <div class="row">
-            <div class="t"><div class="n">${esc(c.name)}</div><div class="s">ist ${fmtTemp(c.cur)} °C${c.off ? " · aus" : ""}</div></div>
-            <button class="step" data-act="temp" data-id="${esc(c.id)}" data-dir="-1" aria-label="${esc(c.name)} kälter">−</button>
-            <div class="val">${fmtTemp(c.target)}°</div>
-            <button class="step" data-act="temp" data-id="${esc(c.id)}" data-dir="1" aria-label="${esc(c.name)} wärmer">+</button>
-          </div>`).join("")
-      : `<div class="empty">Keine Heizungen gefunden.</div>`;
-
-    return `
-      <header>
-        <div><h1>Zuhause</h1><div class="sub">${esc(this._weather())}</div></div>
-        <div class="chips">
-          ${people.map((p) => `<span class="chip ${p.home ? "" : "away"}">${esc(p.name)} · ${p.home ? "zu Hause" : "unterwegs"}</span>`).join("")}
-          <button class="alloff" data-act="alloff">Alles aus</button>
-        </div>
-      </header>
-      <div class="cols">
-        <section><h2>Licht</h2><div class="tiles">${tiles}</div>
-          <div class="hint">Kurz tippen: an/aus · lange drücken: Helligkeit und einzelne Lampen</div></section>
-        <section><h2>Heizung</h2><div class="list">${rows}</div>
-          ${anyHome || this._cfg().away_entity ? "" : '<div class="info">Niemand zu Hause.</div>'}
-          ${this._modesHtml()}</section>
-      </div>
       <div class="ver">Family App ${VERSION}</div>`;
   }
 

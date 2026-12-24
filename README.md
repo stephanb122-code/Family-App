@@ -81,6 +81,13 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - „🖼️ Bild“ öffnet die Fotoauswahl (neueste Bilder und Screenshots zuerst), auf Android und iPhone
 - 0.13.1: Knopf „Einfügen“ wieder entfernt – Text und Bilder lassen sich direkt ins Textfeld einfügen
 
+**0.14.0 – Neue Seite „Zuhause“**
+- Kopfzeile: Kreise „Wer ist da“ (Eltern immer, alle anderen nur, wenn sie da sind) und Schalter „Urlaub“ mit Rückfrage
+- „Wer ist da“ zum Aufklappen: Eltern automatisch, Kinder, Nanny und Putzfrau schaltbar (auch am Tablet)
+- Ankündigung „Es ist dunkel“, Szenen, Licht mit Helligkeitsbalken, Heizung zum Einklappen (im Sommer zu)
+- Im Urlaubsmodus wird „Zuhause“ zur Seite „Urlaub“: Schalter, Status, Kameras, alle Räume und Thermostate kompakt
+- Einstellungen unter `home:` optional: `persons`, `extras`, `scenes`, `cameras`, `simulation`, `visitor`, `vacation`
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
