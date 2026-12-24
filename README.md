@@ -95,6 +95,7 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Die Quelle steht in der Beschreibung jedes Termins und jeder Aufgabe, mit Link zum Original; im Termin-Fenster „Quelle ansehen“
 - Tablet: rechts offene Vorschläge und Aufgaben
 - Braucht den Familien-Assistenten ab 0.3.0
+- 0.15.1: Eingabe auch bei kurzem Verlauf unten am Daumen
 
 ## Einstellungen
 
