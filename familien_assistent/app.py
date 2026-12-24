@@ -16,6 +16,8 @@ import email.header
 import email.utils
 import html as htmllib
 import imaplib
+import ipaddress
+import socket
 import json
 import logging
 import os
@@ -23,9 +25,11 @@ import re
 import uuid
 from pathlib import Path
 
+from urllib.parse import urlparse
+
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -33,6 +37,8 @@ QUELLEN_FILE = "/data/quellen.json"
 VERLAUF_TAGE = 90
 QUELLEN_TAGE = 365
 MAX_AUDIO = 5 * 1024 * 1024
+MAX_SEITE = 3 * 1024 * 1024
+URL_RE = re.compile(r"https?://[^\s<>\"']+")
 MEDIA_ROOT = Path("/media")
 HA_API = "http://supervisor/core/api"
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
@@ -292,6 +298,7 @@ class Assistent:
             "Antwort im Chat ('antwort'):",
             "- 1 bis 2 kurze, freundliche Sätze auf Deutsch, ohne Begrüßung. Sag, was du gelesen und gefunden hast.",
             "- Fehlt etwas Wichtiges (z. B. Datum oder für wen), frag in 'antwort' kurz nach und lass den Vorschlag weg, wenn er sonst geraten wäre.",
+            "- Hat der Assistent Seiteninhalte zu einem Link mitgeschickt, nutze sie wie normalen Inhalt; sag nicht, dass du keine Links öffnen kannst.",
             "- Fragt jemand etwas, das nichts mit Terminen oder Aufgaben zu tun hat, sag freundlich, dass du daraus Termine und Aufgaben machst.",
             "- Bezieht sich die Nachricht auf einen offenen Vorschlag aus dem Verlauf (Korrektur oder Ergänzung), mach einen neuen, "
             "vollständigen Vorschlag und trage die alte Vorschlags-ID in 'ersetzt' ein.",
@@ -577,6 +584,62 @@ Letzter Fehler: {st.get('letzter_fehler') or '–'}</p>
         return web.json_response({"version": VERSION, **{k: v for k, v in self.status.items() if k != "monate"}})
 
     @staticmethod
+    def oeffentlich(host):
+        """Nur Adressen im Internet abrufen, nichts im Heimnetz."""
+        try:
+            infos = socket.getaddrinfo(host, None)
+        except Exception:
+            return False
+        for info in infos:
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+                return False
+        return bool(infos)
+
+    async def links_lesen(self, text, von):
+        """Holt bis zu zwei Links aus der Nachricht: Webseiten als Text, PDFs und Bilder als Datei."""
+        teile, media, ergebnisse = [], [], []
+        qinfo = None
+        for url in list(dict.fromkeys(m.rstrip(".,;:!?)»“\"'") for m in URL_RE.findall(text)))[:2]:
+            host = urlparse(url).hostname or ""
+            ok = False
+            try:
+                if not host or not await asyncio.get_running_loop().run_in_executor(None, self.oeffentlich, host):
+                    raise RuntimeError("keine öffentliche Adresse")
+                headers = {"User-Agent": "Mozilla/5.0 (Familien-Assistent)", "Accept-Language": "de-DE,de;q=0.9"}
+                async with self.session.get(url, headers=headers, timeout=ClientTimeout(total=25), max_redirects=5) as resp:
+                    if resp.status >= 400:
+                        raise RuntimeError(f"HTTP {resp.status}")
+                    ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                    buf = bytearray()
+                    while len(buf) <= MAX_SEITE:
+                        chunk = await resp.content.read(65536)
+                        if not chunk:
+                            break
+                        buf.extend(chunk)
+                    raw = bytes(buf)
+                    if len(raw) > MAX_SEITE and ctype in ALLOWED_TYPES:
+                        raise RuntimeError("Datei zu groß")
+                    if ctype in ALLOWED_TYPES:
+                        name = Path(urlparse(str(resp.url)).path).name or "download"
+                        mid, rel, qid = self.save_file(raw, name, ctype, von)
+                        media.append((mid, ctype))
+                        qinfo = qinfo or {"qid": qid, "name": name}
+                        ok = True
+                    else:
+                        charset = resp.charset or "utf-8"
+                        seite = raw[:MAX_SEITE].decode(charset, errors="replace")
+                        inhalt = html_to_text(seite) if "html" in ctype or "<html" in seite[:2000].lower() else seite
+                        inhalt = inhalt[:15000]
+                        if inhalt.strip():
+                            teile.append(f"Inhalt der Seite {url}:\n{inhalt}")
+                            ok = True
+            except Exception as err:
+                log.info("Link nicht gelesen (%s): %s", host, err)
+            ergebnisse.append({"url": url, "ok": ok})
+        return teile, media, ergebnisse, qinfo
+
+    @staticmethod
     def nutzer(request):
         return request.headers.get("X-Remote-User-Display-Name") or request.headers.get("X-Remote-User-Name") or "App"
 
@@ -628,8 +691,22 @@ Letzter Fehler: {st.get('letzter_fehler') or '–'}</p>
         frage = self.nachricht(rolle="nutzer", art="sprache" if body.get("sprache") else "text", von=user, text=text)
         quelle = {"art": art, "von": user, "zeit": frage["zeit"], "label": f"Eingabe von {user}"[:200],
                   "text": kurz(text, 300)}
-        asyncio.create_task(self.auswerten(frage, quelle, None, text=text))
+        asyncio.create_task(self.text_auswerten(frage, quelle, text, user))
         return web.json_response({"ok": True, "id": frage["id"]})
+
+    async def text_auswerten(self, frage, quelle, text, user):
+        inhalt, media = text, None
+        if URL_RE.search(text):
+            teile, media, ergebnisse, qinfo = await self.links_lesen(text, user)
+            frage["links"] = ergebnisse
+            if qinfo:
+                quelle.update(qinfo)
+            self.speichern()
+            if teile:
+                inhalt = text + "\n\n" + "\n\n".join(teile) + "\n\n(Die Seiteninhalte oben hat der Assistent selbst abgerufen.)"
+            elif not media:
+                inhalt = text + "\n\n(Hinweis: Der Link konnte nicht geöffnet werden. Sag das freundlich und bitte um einen Screenshot.)"
+        await self.auswerten(frage, quelle, media or None, text=inhalt)
 
     async def handle_verlauf(self, request):
         nachrichten = self.verlauf["nachrichten"][-150:]

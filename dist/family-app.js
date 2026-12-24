@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.15.1";
+const VERSION = "0.15.2";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -247,7 +247,7 @@ const BASE_CSS = `
   .cbub.me { background:var(--fa-accent); color:#fff; border-radius:18px 18px 4px 18px; }
   .cbub.bot { background:var(--fa-card); border-radius:18px 18px 18px 4px; }
   .cbub.err { background:#fbe9e7; color:#8c1d18; }
-  .cbub.pend { opacity:.7; }
+  .cbub.pend, .cimg.pend, .cfile.pend { opacity:.7; }
   .cmailh { font-weight:700; font-size:13px; margin-bottom:2px; }
   .cmailt { font-size:13px; opacity:.9; margin-top:2px; }
   .cimg { border:0; padding:0; background:var(--fa-btn); border-radius:16px 16px 4px 16px; overflow:hidden; width:170px; height:124px; display:flex; align-items:center; justify-content:center; font-size:13px; color:var(--fa-mute); }
@@ -483,7 +483,7 @@ function isApple() {
 
 // Gemeinsamer Zustand für Uploads: Die Dateiauswahl liegt außerhalb der Karte,
 // damit ein Neuzeichnen oder ein neu erzeugtes Element sie nicht verliert.
-const FA_UPL = { msg: null, err: null };
+const FA_UPL = { msg: null, err: null, pend: [] };
 const FA_INST = new Set();
 const FA_NAV_KEY = "family-app-nav";
 function faSaveNav(page, module) { try { sessionStorage.setItem(FA_NAV_KEY, JSON.stringify({ page, module, t: Date.now() })); } catch (_) {} }
@@ -1128,7 +1128,9 @@ class FamilyAppPanel extends HTMLElement {
     const files = Array.from(input.files || []);
     try { input.value = ""; } catch (_) {}
     if (!files.length) return;
-    FA_UPL.msg = `Lade ${files.length === 1 ? "1 Datei" : files.length + " Dateien"} hoch …`;
+    // sofort als Vorschau im Verlauf zeigen, bis der Dienst sie bestätigt hat
+    FA_UPL.pend = files.map((f) => ({ name: f.name || "Datei", url: /^image\//.test(f.type || "") ? URL.createObjectURL(f) : null }));
+    FA_UPL.msg = null;
     this._chatScroll = true;
     FA_UPL.err = null;
     faAll((el) => el._queue()); this._queue();
@@ -1145,13 +1147,20 @@ class FamilyAppPanel extends HTMLElement {
       FA_UPL.msg = null;
       this._chatScroll = true;
       await this._loadChat(true);
+      this._clearPend();
       setTimeout(() => faAll((el) => el._loadAssist(true)), 30000);
     } catch (err) {
       console.error("Family App: Upload fehlgeschlagen", err);
+      this._clearPend();
       FA_UPL.msg = null;
       FA_UPL.err = String(err.message || err);
     }
     faAll((el) => el._queue()); this._queue();
+  }
+
+  _clearPend() {
+    (FA_UPL.pend || []).forEach((x) => { if (x.url) { try { URL.revokeObjectURL(x.url); } catch (_) {} } });
+    FA_UPL.pend = [];
   }
 
   _personCal(name) {
@@ -1500,11 +1509,16 @@ class FamilyAppPanel extends HTMLElement {
         <button class="csend" data-act="recstop" aria-label="Aufnahme beenden" ${rec.busy ? "disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button></div>`;
     }
     return `<div class="ccomp">
-      <button class="cic" data-act="upl" data-k="foto" aria-label="Foto aufnehmen">${svg("M4 7h3l2-2h6l2 2h3v12H4zM12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z")}</button>
+      ${this._touch() ? `<button class="cic" data-act="upl" data-k="foto" aria-label="Foto aufnehmen">${svg("M4 7h3l2-2h6l2 2h3v12H4zM12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z")}</button>` : ""}
       <button class="cic" data-act="upl" data-k="bild" aria-label="Bild auswählen">${svg("M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01")}</button>
       <button class="cic" data-act="upl" data-k="datei" aria-label="Datei auswählen">${svg("M6 3h9l3 3v15H6zM9 12h6M9 16h6")}</button>
       <textarea id="a-text" rows="1" placeholder="Nachricht …" aria-label="Nachricht an den Assistenten">${esc(this._aText || "")}</textarea>
       ${this._goBtn()}</div>`;
+  }
+
+  // Handy und Tablet (Kamera vorhanden) – am Computer gibt es keinen Foto-Knopf
+  _touch() {
+    try { return window.matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints || 0) > 1; } catch (_) { return true; }
   }
 
   _goBtn() {
@@ -1645,6 +1659,9 @@ class FamilyAppPanel extends HTMLElement {
     if (legacy.length) {
       thread += `<div class="cbot"><div class="cbotrow">${av}<div class="cbub bot">Noch offen aus früheren Eingängen:</div></div>
         <div class="ccards">${legacy.map((p) => this._cCard(p, p, "offen")).join("")}</div></div>`;
+    }
+    for (const f of FA_UPL.pend || []) {
+      thread += `<div class="cme">${f.url ? `<div class="cimg pend"><img src="${esc(f.url)}" alt=""></div>` : `<div class="cfile pend">📄 ${esc(f.name)}</div>`}<div class="cmeta">wird gesendet …</div></div>`;
     }
     if (this._aPending) thread += `<div class="cme"><div class="cbub me pend">${esc(this._aPending)}</div><div class="cmeta">wird gesendet …</div></div>`;
     else if (FA_UPL.msg) thread += `<div class="cme"><div class="cbub me pend">${esc(FA_UPL.msg)}</div></div>`;

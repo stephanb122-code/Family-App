@@ -1,5 +1,5 @@
 name: Familien-Assistent
-version: "0.3.0"
+version: "0.3.1"
 slug: familien_assistent
 description: Nimmt Fotos, PDFs und Mails an, lässt sie von Claude auswerten und legt Vorschläge in Home Assistant ab.
 url: https://github.com/stephanb122-code/Family-App
