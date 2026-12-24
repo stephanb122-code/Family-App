@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.15.0";
+const VERSION = "0.15.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -230,6 +230,7 @@ const BASE_CSS = `
   .txtbox textarea { flex:1; min-width:0; border:1px solid var(--fa-line); border-radius:14px; padding:12px 14px; font:inherit; font-size:15px; background:var(--fa-card); color:inherit; resize:vertical; min-height:52px; }
   .txtbox .uplbtn { flex:0 0 auto; padding:0 18px; }
   /* Assistent als Chat */
+  main.pa { padding-bottom:0; }
   .narrow main.pa { padding-bottom:0; }
   .chat { display:grid; grid-template-columns:minmax(0,1fr); gap:28px; align-items:start; }
   .wide .chat { grid-template-columns:minmax(0,680px) 320px; justify-content:center; }
@@ -2980,6 +2981,13 @@ class FamilyAppPanel extends HTMLElement {
     if (this._page === "assistent") {
       const ta = this.shadowRoot.querySelector("#a-text");
       if (ta && ta.value) { ta.style.height = "auto"; ta.style.height = Math.min(140, Math.max(44, ta.scrollHeight)) + "px"; }
+      // kurzer Verlauf: Eingabe trotzdem unten am Daumen (direkt über der Leiste bzw. am Fensterrand)
+      const wrap = this.shadowRoot.querySelector(".cwrap"), th = this.shadowRoot.querySelector(".cthread");
+      if (wrap && th) {
+        const limit = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+        const gap = limit - wrap.getBoundingClientRect().bottom;
+        if (gap > 2) th.style.minHeight = (th.offsetHeight + gap) + "px";
+      }
       const end = this.shadowRoot.querySelector(".cend");
       if (end && !this._sheet && (this._chatScroll || (this._chatGrew && nearEnd))) {
         if (this._chat) this._chatScroll = false;
