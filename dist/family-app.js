@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.14.1";
+const VERSION = "0.14.2";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -144,7 +144,9 @@ const BASE_CSS = `
   .wide .zstatus { background:var(--fa-card); border-radius:999px; padding:5px 14px 5px 18px; }
   .zwho { border:0; background:transparent; padding:0 0 0 6px; display:flex; align-items:center; gap:8px; color:var(--fa-ink); cursor:pointer; }
   .zwho .zn { font-size:14px; font-weight:600; color:var(--fa-mute); }
-  .zc { border-radius:50%; box-sizing:border-box; display:flex; align-items:center; justify-content:center; font-weight:700; margin-left:-6px; flex:none; letter-spacing:-.3px; }
+  .zc { border-radius:50%; box-sizing:border-box; display:flex; align-items:center; justify-content:center; font-weight:700; margin-left:-11px; flex:none; letter-spacing:-.4px; box-shadow:0 0 0 2px var(--fa-bg); }
+  .wide .zstatus .zc { box-shadow:0 0 0 2px var(--fa-card); }
+  .zwho .zc:first-child { margin-left:0; }
   .zwholist .zc, .zc.big { margin-left:0; }
   .zc.zcv { width:38px; height:38px; background:var(--fa-btn); color:var(--fa-accent); }
   .zc svg, .zhint svg, .zscene svg, .alloff svg, .zvcard svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
@@ -1720,8 +1722,8 @@ class FamilyAppPanel extends HTMLElement {
     const nan = this._cfg().nanny || {};
     const nPrefix = String(nan.prefix || "Nanny").toLowerCase();
     const extras = cfg.extras || [
-      { name: "Mara", ini: "Ma", entity: "input_boolean.mara_ist_da" },
-      { name: "Marten", ini: "Mt", entity: "input_boolean.marten_ist_da" },
+      { name: "Mara", ini: "MMA", entity: "input_boolean.mara_ist_da", always: true },
+      { name: "Marten", ini: "MGP", entity: "input_boolean.marten_ist_da", always: true },
       { name: "Nanny", ini: "N", entity: "input_boolean.nanny_ist_da", kind: "nanny" },
       { name: "Putzfrau", ini: "P", entity: "input_boolean.putzfrau_ist_da", kind: "clean" },
     ];
@@ -1743,7 +1745,7 @@ class FamilyAppPanel extends HTMLElement {
         else if (!here) info = ev && !ev.on && /putz/i.test(ev.title) && ev.start ? `nächstes Mal ${ev.start.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}, ${this._hhmm(ev.start)} Uhr` : "laut Kalender, sonst von Hand";
       }
       if (!x.kind && !here) info = "zum Einschalten antippen";
-      out.push({ key: x.entity, name: x.name, ini, color: col, here, always: false, auto: false, st, info, entity: x.entity });
+      out.push({ key: x.entity, name: x.name, ini, color: col, here, always: !!x.always, auto: false, st, info, entity: x.entity });
     }
     return out;
   }
@@ -1753,7 +1755,8 @@ class FamilyAppPanel extends HTMLElement {
   _circle(p, size) {
     const s = size || 30;
     const style = p.here ? `background:${p.color};color:#fff;border:2px solid var(--fa-bg)` : `background:var(--fa-bg);color:${p.color};border:2px dashed ${p.color}`;
-    return `<span class="zc" style="width:${s}px;height:${s}px;font-size:${Math.round(s / 3)}px;${style}">${esc(p.ini)}</span>`;
+    const fs = Math.round(s / (String(p.ini).length > 2 ? 3.4 : 3));
+    return `<span class="zc" style="width:${s}px;height:${s}px;font-size:${fs}px;${style}">${esc(p.ini)}</span>`;
   }
 
   _zHeader(title, vac) {
