@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.14.0";
+const VERSION = "0.14.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -1901,7 +1901,7 @@ class FamilyAppPanel extends HTMLElement {
     const nextVac = ev && !ev.on && /urlaub/i.test(ev.title) && ev.start ? "nächster Urlaub laut Kalender: " + ev.start.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" }) : (vac ? "Heizung abgesenkt, Licht wie bewohnt" : "");
     return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Wer ist da">
       <div class="sheet-head"><h3>Wer ist da</h3><button class="close" data-act="close">Fertig</button></div>
-      <div class="zstate ${occupied || vac ? "" : "empty"}">${vac ? "Urlaubsmodus ist an." : occupied ? "Das Haus gilt als <b>bewohnt</b> – Licht und Heizung laufen normal." : "<b>Niemand da</b> – Licht aus, Heizung abgesenkt."}</div>
+      <div class="zstate ${occupied || vac ? "" : "empty"}">${vac ? "Urlaubsmodus ist an." : occupied ? "Das Haus gilt als <b>bewohnt</b> – Licht und Heizung laufen normal." : this._isOn(this._cfg().away_entity || "input_boolean.niemand_zu_hause") ? "<b>Niemand da</b> – Licht aus, Heizung abgesenkt." : "<b>Niemand da</b> – die Heizung läuft aber noch nach Plan."}</div>
       <div class="list"><div class="row"><span class="zc big zcv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4zM9 8V5h6v3M4 13h16"/></svg></span>
         <div class="t"><div class="n">Urlaubsmodus <span class="zst">· ${vac ? "an" : "aus"}</span></div>${nextVac ? `<div class="s">${esc(nextVac)}</div>` : ""}</div>
         <button class="sw ${vac ? "on" : ""}" data-act="zvac" role="switch" aria-checked="${vac}" aria-label="Urlaubsmodus"></button></div></div>
