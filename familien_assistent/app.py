@@ -25,9 +25,14 @@ from pathlib import Path
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.2.2"
+VERSION = "0.3.0"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
+VERLAUF_FILE = "/data/verlauf.json"
+QUELLEN_FILE = "/data/quellen.json"
+VERLAUF_TAGE = 90
+QUELLEN_TAGE = 365
+MAX_AUDIO = 5 * 1024 * 1024
 MEDIA_ROOT = Path("/media")
 HA_API = "http://supervisor/core/api"
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
@@ -71,6 +76,30 @@ def save_status(st):
         log.warning("Status nicht gespeichert: %s", err)
 
 
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def save_json(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def jetzt():
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def kurz(text, n):
+    text = re.sub(r"\s+", " ", str(text or "")).strip()
+    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+
+
 class Assistent:
     def __init__(self):
         self.opt = load_options()
@@ -78,6 +107,9 @@ class Assistent:
         self.session = None
         self.lock = asyncio.Lock()
         self._titel_cache = (0, [])
+        self.verlauf = load_json(VERLAUF_FILE, {"nachrichten": []})
+        self.quellen = load_json(QUELLEN_FILE, {})
+        self.stand = jetzt()
 
     # ---------- Home Assistant ----------
     async def ha(self, method, path, payload=None):
@@ -107,6 +139,8 @@ class Assistent:
             "letzter_fehler": st.get("letzter_fehler"),
             "letzter_fehler_zeit": st.get("letzter_fehler_zeit"),
             "letztes_ergebnis": st.get("letztes_ergebnis"),
+            "verlauf_stand": self.stand,
+            "liest": any(m.get("status") == "liest" for m in self.verlauf["nachrichten"][-10:]),
         }
         state = "fehler" if st.get("fehler_aktiv") else "ok"
         try:
@@ -157,11 +191,83 @@ class Assistent:
         self._titel_cache = (now, out)
         return out
 
-    def prompt(self, quelle, text=None, titel=None):
+    # ---------- Verlauf ----------
+    def speichern(self):
+        self.stand = jetzt()
+        try:
+            save_json(VERLAUF_FILE, self.verlauf)
+        except Exception as err:
+            log.warning("Verlauf nicht gespeichert: %s", err)
+
+    def nachricht(self, **kw):
+        m = {"id": uuid.uuid4().hex[:10], "zeit": jetzt()}
+        m.update(kw)
+        self.verlauf["nachrichten"].append(m)
+        self.speichern()
+        return m
+
+    def finde(self, mid):
+        return next((m for m in self.verlauf["nachrichten"] if m.get("id") == mid), None)
+
+    def finde_vorschlag(self, vid):
+        for m in reversed(self.verlauf["nachrichten"]):
+            for v in m.get("vorschlaege") or []:
+                if v.get("vid") == vid:
+                    return m, v
+        return None, None
+
+    def aufraeumen(self):
+        """Verlauf nach 90 Tagen, Originale nach einem Jahr löschen."""
+        grenze = (dt.datetime.now() - dt.timedelta(days=VERLAUF_TAGE)).isoformat()
+        vorher = len(self.verlauf["nachrichten"])
+        self.verlauf["nachrichten"] = [m for m in self.verlauf["nachrichten"] if m.get("zeit", "") >= grenze]
+        # hängengebliebene „liest …“ nach einer Stunde als Fehler markieren
+        alt = (dt.datetime.now() - dt.timedelta(hours=1)).isoformat()
+        for m in self.verlauf["nachrichten"]:
+            if m.get("status") == "liest" and m.get("zeit", "") < alt:
+                m["status"] = "fehler"
+                m["text"] = "Das hat zu lange gedauert. Bitte noch einmal schicken."
+        if len(self.verlauf["nachrichten"]) != vorher:
+            log.info("Verlauf: %d alte Nachrichten gelöscht", vorher - len(self.verlauf["nachrichten"]))
+        self.speichern()
+        qgrenze = (dt.datetime.now() - dt.timedelta(days=QUELLEN_TAGE)).isoformat()
+        weg = [k for k, q in self.quellen.items() if q.get("zeit", "") < qgrenze]
+        for k in weg:
+            try:
+                (MEDIA_ROOT / self.quellen[k]["datei"]).unlink(missing_ok=True)
+            except Exception as err:
+                log.info("Original nicht gelöscht: %s", err)
+            del self.quellen[k]
+        if weg:
+            log.info("%d Originale älter als ein Jahr gelöscht", len(weg))
+            save_json(QUELLEN_FILE, self.quellen)
+
+    def kontext(self, ohne=None):
+        """Die letzten Nachrichten der letzten drei Stunden, damit Nachfragen verstanden werden."""
+        grenze = (dt.datetime.now() - dt.timedelta(hours=3)).isoformat()
+        zeilen = []
+        for m in self.verlauf["nachrichten"][-12:]:
+            if m.get("id") == ohne or m.get("zeit", "") < grenze or m.get("status") == "liest":
+                continue
+            if m.get("rolle") == "nutzer":
+                inhalt = m.get("text") or ""
+                if m.get("datei"):
+                    inhalt = f"[{m['datei'].get('art', 'Datei')} „{m['datei'].get('name', '')}“] " + inhalt
+                zeilen.append(f"{m.get('von', 'Jemand')}: {kurz(inhalt, 400)}")
+            else:
+                zeilen.append(f"Assistent: {kurz(m.get('text'), 300)}")
+                for v in m.get("vorschlaege") or []:
+                    wann = v.get("faellig") if v.get("typ") == "aufgabe" else v.get("start")
+                    zeilen.append(f"  - Vorschlag {v.get('vid')} ({v.get('status', 'offen')}): {v.get('typ')} „{v.get('titel')}“, "
+                                  f"{v.get('person', 'Familie')}, {wann or 'ohne Datum'}")
+        return zeilen
+
+    # ---------- Auswertung ----------
+    def prompt(self, quelle, text=None, titel=None, kontext=None):
         heute = dt.date.today()
         namen = ", ".join(n for n, _ in self.people()) or "Familie"
         teile = [
-            "Du bist der Familien-Assistent einer Familie in Berlin.",
+            "Du bist der Familien-Assistent einer Familie in Berlin. Die Familie schreibt dir in einem gemeinsamen Chat.",
             f"Heute ist {WOCHENTAGE[heute.weekday()]}, der {heute.strftime('%d.%m.%Y')}.",
             f"Mögliche Personen: {namen}. 'Familie' heißt: betrifft alle oder ist unklar.",
             f"Quelle: {quelle}.",
@@ -172,6 +278,8 @@ class Assistent:
             "- Ohne Uhrzeit ist ein Termin ganztägig (start und ende als JJJJ-MM-TT, ende = Tag nach dem letzten Tag; eintägig also Folgetag).",
             "- Mehrtägiges (Urlaub, Reise, Ferien, Klassenfahrt) ist EIN Eintrag von erstem bis letztem Tag, nicht ein Eintrag pro Tag.",
             "- Mit Uhrzeit: start und ende als JJJJ-MM-TTTHH:MM. Fehlt das Ende, nimm eine Stunde später.",
+            "- Regelmäßige Termine (z. B. 'jeden Dienstag bis Ostern') sind EIN Eintrag mit 'wiederholung' als iCalendar-RRULE "
+            "ohne 'RRULE:', z. B. 'FREQ=WEEKLY;UNTIL=20270328'. Sonst ist 'wiederholung' leer.",
             "- 'einpacken': Dinge, die mitgebracht oder mitgegeben werden sollen (z. B. Laterne, Sportzeug, 5 Euro).",
             "- Aufgaben sind Dinge zum Erledigen mit Frist (Formular unterschreiben, Geld überweisen); 'faellig' als JJJJ-MM-TT.",
             "- 'erinnerung': kurzer Hinweis, falls am Vortag an etwas gedacht werden muss, sonst null.",
@@ -181,16 +289,24 @@ class Assistent:
             "- Den Ort ins Feld 'ort', Details (Raum, Ansprechpartner, Kosten) ins Feld 'notiz'.",
             "- Aufgaben beginnen mit einem Verb im Infinitiv am Ende, z. B. 'Rückmeldezettel abgeben', '5 Euro Klassenkasse mitgeben'.",
             "- Betrifft etwas mehrere Kinder einzeln, mache je Person einen Eintrag.",
+            "Antwort im Chat ('antwort'):",
+            "- 1 bis 2 kurze, freundliche Sätze auf Deutsch, ohne Begrüßung. Sag, was du gelesen und gefunden hast.",
+            "- Fehlt etwas Wichtiges (z. B. Datum oder für wen), frag in 'antwort' kurz nach und lass den Vorschlag weg, wenn er sonst geraten wäre.",
+            "- Fragt jemand etwas, das nichts mit Terminen oder Aufgaben zu tun hat, sag freundlich, dass du daraus Termine und Aufgaben machst.",
+            "- Bezieht sich die Nachricht auf einen offenen Vorschlag aus dem Verlauf (Korrektur oder Ergänzung), mach einen neuen, "
+            "vollständigen Vorschlag und trage die alte Vorschlags-ID in 'ersetzt' ein.",
             "Antworte ausschließlich mit JSON in genau dieser Form, ohne weiteren Text:",
-            '{"zusammenfassung": "ein Satz", "vorschlaege": [{"typ": "termin", "titel": "", "person": "", '
-            '"start": "", "ende": "", "ganztaegig": false, "ort": "", "einpacken": [], "erinnerung": null, '
+            '{"antwort": "", "zusammenfassung": "ein Satz", "ersetzt": [], "vorschlaege": [{"typ": "termin", "titel": "", "person": "", '
+            '"start": "", "ende": "", "ganztaegig": false, "ort": "", "einpacken": [], "erinnerung": null, "wiederholung": "", '
             '"notiz": ""}, {"typ": "aufgabe", "titel": "", "person": "", "faellig": "", "notiz": ""}]}',
         ]
         if titel:
             teile.append("Bekannte Titel aus dem Kalender. Gibt es dieselbe Art von Termin schon, übernimm genau diese Schreibweise: "
                          + "; ".join(titel))
+        if kontext:
+            teile.append("Bisheriger Chatverlauf (nur zum Verständnis, nicht erneut vorschlagen):\n" + "\n".join(kontext))
         if text:
-            teile.append("Inhalt:\n" + text[:15000])
+            teile.append("Neuer Inhalt:\n" + text[:15000])
         return "\n".join(teile)
 
     @staticmethod
@@ -202,14 +318,17 @@ class Assistent:
             raise ValueError("Keine JSON-Antwort erhalten")
         return json.loads(m.group(0))
 
-    async def auswerten(self, quelle, media_ids=None, text=None, datei=None):
-        """Wertet aus und gibt (Anzahl Vorschläge, Zusammenfassung) zurück; bei Fehler (-1, Meldung)."""
+    async def auswerten(self, frage, quelle, media_ids=None, text=None):
+        """frage = Nachricht des Nutzers im Verlauf; quelle = dict mit art, von, zeit, text, qid, name."""
+        antwort = self.nachricht(rolle="assistent", status="liest", text="", antwort_auf=frage["id"], vorschlaege=[])
+        await self.publish_status()
+        label = quelle.get("label") or f"{quelle.get('art')} von {quelle.get('von')}"
         async with self.lock:
             titel = await self.bekannte_titel()
             data = {
                 "entity_id": self.opt.get("ki_entity"),
                 "task_name": "Familien-Assistent",
-                "instructions": self.prompt(quelle, text, titel),
+                "instructions": self.prompt(label, text, titel, self.kontext(ohne=frage["id"])),
             }
             if media_ids:
                 data["attachments"] = [{"media_content_id": mid, "media_content_type": mt} for mid, mt in media_ids]
@@ -218,42 +337,49 @@ class Assistent:
                 payload = res.get("service_response", res) if isinstance(res, dict) else res
                 result = self.parse_json(payload.get("data") if isinstance(payload, dict) else payload)
             except Exception as err:
-                self.error(f"Auswertung fehlgeschlagen ({quelle}): {err}")
+                self.error(f"Auswertung fehlgeschlagen ({label}): {err}")
+                antwort.update(status="fehler", text="Das konnte ich gerade nicht lesen. Bitte versuch es gleich noch einmal.")
+                self.speichern()
                 await self.publish_status()
                 return -1, str(err)[:200]
-            vorschlaege = result.get("vorschlaege") or []
+            zus = (result.get("zusammenfassung") or "").strip()[:200]
             n = 0
-            for v in vorschlaege:
+            for v in result.get("vorschlaege") or []:
                 try:
-                    await self.ablegen(v, quelle, datei, result.get("zusammenfassung"))
+                    antwort["vorschlaege"].append(await self.ablegen(v, quelle, antwort["id"], zus))
                     n += 1
                 except Exception as err:
                     self.error(f"Vorschlag nicht abgelegt: {err}")
+            for vid in result.get("ersetzt") or []:
+                await self.entscheiden(str(vid), "ersetzt", "Assistent", todo_entfernen=True)
+            text_antwort = (result.get("antwort") or "").strip()
+            if not text_antwort:
+                text_antwort = zus or ("Ich habe nichts zum Eintragen gefunden." if not n else "Hier meine Vorschläge:")
+            antwort.update(status="fertig", text=text_antwort[:800])
+            self.speichern()
             month = dt.date.today().strftime("%Y-%m")
             self.status.setdefault("monate", {})[month] = self.status.get("monate", {}).get(month, 0) + 1
             self.status["vorschlaege"] = self.status.get("vorschlaege", 0) + n
-            zus = (result.get("zusammenfassung") or "").strip()[:200]
-            jetzt = dt.datetime.now().isoformat(timespec="seconds")
-            self.status["letzte_auswertung"] = jetzt
-            self.status["letztes_ergebnis"] = {"zeit": jetzt, "quelle": quelle[:120], "anzahl": n, "zusammenfassung": zus}
+            self.status["letzte_auswertung"] = jetzt()
+            self.status["letztes_ergebnis"] = {"zeit": jetzt(), "quelle": label[:120], "anzahl": n, "zusammenfassung": zus}
             self.ok()
             await self.publish_status()
             if self.opt.get("benachrichtigung"):
                 if n:
                     title = "Neue Vorschläge vom Assistenten"
-                    msg = f"{n} Vorschlag{'' if n == 1 else 'e'} aus {quelle}. Bitte in der App unter „Assistent“ prüfen."
+                    msg = f"{n} Vorschlag{'' if n == 1 else 'e'} aus {label}. Bitte in der App unter „Assistent“ prüfen."
                 else:
                     title = "Assistent: nichts gefunden"
-                    msg = f"Gelesen: {zus or quelle} – kein Termin und keine Aufgabe gefunden."
+                    msg = f"Gelesen: {zus or label} – kein Termin und keine Aufgabe gefunden."
                 try:
                     script = self.opt["benachrichtigung"].split(".", 1)[-1]
                     await self.service("script", script, {"title": title, "message": msg})
                 except Exception as err:
                     log.warning("Benachrichtigung fehlgeschlagen: %s", err)
-            log.info("%s: %d Vorschläge", quelle, n)
+            log.info("%s: %d Vorschläge", label, n)
             return n, zus
 
-    async def ablegen(self, v, quelle, datei, zusammenfassung):
+    async def ablegen(self, v, quelle, msg_id, zusammenfassung):
         typ = (v.get("typ") or "termin").lower()
         titel = (v.get("titel") or "Ohne Titel").strip()
         person = (v.get("person") or "Familie").strip()
@@ -265,18 +391,49 @@ class Assistent:
             summary = f"Termin: {titel}" + (f" ({when})" if when else "")
         if person and person != "Familie":
             summary = f"{person} · {summary}"
+        vid = uuid.uuid4().hex[:8]
+        q = {k: quelle.get(k) for k in ("art", "von", "zeit", "text", "qid", "name")}
         entry = dict(v)
-        entry.update({"v": 1, "typ": typ, "titel": titel, "person": person, "quelle": quelle,
-                      "datei": datei, "zusammenfassung": zusammenfassung,
-                      "eingang": dt.datetime.now().isoformat(timespec="seconds")})
+        entry.update({"v": 2, "vid": vid, "msg": msg_id, "typ": typ, "titel": titel, "person": person,
+                      "quelle": quelle.get("label"), "q": q, "datei": quelle.get("datei"),
+                      "zusammenfassung": zusammenfassung, "eingang": jetzt()})
         await self.service("todo", "add_item", {
             "entity_id": self.opt.get("vorschlaege_liste"),
             "item": summary[:250],
             "description": json.dumps(entry, ensure_ascii=False),
         })
+        kurzform = {k: entry.get(k) for k in ("vid", "typ", "titel", "person", "start", "ende", "ganztaegig", "ort",
+                                              "einpacken", "erinnerung", "wiederholung", "faellig", "notiz")}
+        kurzform["status"] = "offen"
+        return kurzform
+
+    async def todo_items(self):
+        res = await self.service("todo", "get_items", {"entity_id": self.opt.get("vorschlaege_liste")}, response=True)
+        resp = res.get("service_response", res) if isinstance(res, dict) else {}
+        return (resp.get(self.opt.get("vorschlaege_liste")) or {}).get("items") or []
+
+    async def entscheiden(self, vid, status, von, todo_entfernen=False):
+        m, v = self.finde_vorschlag(vid)
+        if todo_entfernen:
+            try:
+                for it in await self.todo_items():
+                    try:
+                        d = json.loads(it.get("description") or "{}")
+                    except Exception:
+                        d = {}
+                    if d.get("vid") == vid:
+                        await self.service("todo", "remove_item", {"entity_id": self.opt.get("vorschlaege_liste"), "item": it["uid"]})
+            except Exception as err:
+                log.warning("Vorschlag %s nicht aus der Liste entfernt: %s", vid, err)
+        if v is None:
+            return False
+        v.update(status=status, von=von, entschieden=jetzt())
+        self.speichern()
+        return True
 
     # ---------- Dateien ----------
-    def save_file(self, raw, filename, mime):
+    def save_file(self, raw, filename, mime, von="App"):
+        """Speichert das Original und gibt (media_id, relativer Pfad, Quellen-ID) zurück."""
         sub = self.opt.get("ablage", "familienordner/eingang").strip("/")
         folder = MEDIA_ROOT / sub / dt.date.today().strftime("%Y-%m")
         folder.mkdir(parents=True, exist_ok=True)
@@ -287,7 +444,21 @@ class Assistent:
         path = folder / name
         path.write_bytes(raw)
         rel = path.relative_to(MEDIA_ROOT)
-        return f"media-source://media_source/local/{rel.as_posix()}", str(rel)
+        qid = uuid.uuid4().hex[:12]
+        self.quellen[qid] = {"datei": rel.as_posix(), "name": filename or name, "mime": mime, "zeit": jetzt(), "von": von}
+        try:
+            save_json(QUELLEN_FILE, self.quellen)
+        except Exception as err:
+            log.warning("Quellenliste nicht gespeichert: %s", err)
+        return f"media-source://media_source/local/{rel.as_posix()}", str(rel), qid
+
+    @staticmethod
+    def datei_art(mime, fname=""):
+        if mime == "application/pdf":
+            return "PDF"
+        if (fname or "").lower().startswith("zwischenablage"):
+            return "Bild"
+        return "Foto" if mime in ("image/jpeg", "image/heic") else "Bild"
 
     # ---------- Postfach ----------
     def fetch_mails(self):
@@ -302,7 +473,12 @@ class Assistent:
             for num in (data[0].split() if data and data[0] else [])[:20]:
                 typ, msg_data = box.fetch(num, "(RFC822)")
                 msg = email.message_from_bytes(msg_data[0][1])
-                sender = email.utils.parseaddr(msg.get("From", ""))[1].lower()
+                von_name, sender = email.utils.parseaddr(msg.get("From", ""))
+                sender = sender.lower()
+                try:
+                    von_name = str(email.header.make_header(email.header.decode_header(von_name)))
+                except Exception:
+                    pass
                 subject = str(email.header.make_header(email.header.decode_header(msg.get("Subject", ""))))
                 if sender not in allowed:
                     log.info("Mail von unbekanntem Absender ignoriert")
@@ -325,7 +501,7 @@ class Assistent:
                 if not text.strip():
                     text = html_text
                 log.info("Mail von %s: %d Zeichen Text, %d Anhänge", sender, len(text), len(files))
-                out.append({"sender": sender, "subject": subject, "text": text, "files": files})
+                out.append({"sender": sender, "name": (von_name or "").strip(), "subject": subject, "text": text, "files": files})
                 box.store(num, "+FLAGS", "\\Seen")
         finally:
             try:
@@ -333,6 +509,28 @@ class Assistent:
             except Exception:
                 pass
         return out
+
+    def familienname(self, name, adresse):
+        """Vorname aus dem Absendernamen; passt er zu einer Person der Familie, wird diese genommen."""
+        vor = (name or "").split(" ")[0].strip('"') if name else ""
+        for n, _ in self.people():
+            if vor and n.lower() == vor.lower():
+                return n
+        return vor or adresse.split("@")[0]
+
+    async def mail_auswerten(self, m):
+        von = self.familienname(m.get("name"), m["sender"])
+        media, anh = [], []
+        for raw, fname, mime in m["files"][:5]:
+            mid, rel, qid = self.save_file(raw, fname, mime, von)
+            media.append((mid, mime))
+            anh.append({"qid": qid, "name": fname, "art": self.datei_art(mime, fname), "mime": mime})
+        frage = self.nachricht(rolle="nutzer", art="mail", von=von, betreff=m["subject"][:200],
+                               text=kurz(m["text"], 600), datei=anh[0] if anh else None, anhaenge=anh)
+        quelle = {"art": "Mail", "von": von, "zeit": frage["zeit"], "label": f"Mail von {von}: {m['subject']}"[:200],
+                  "text": kurz(f"Betreff: {m['subject']} – {m['text']}", 300),
+                  "qid": anh[0]["qid"] if anh else None, "name": anh[0]["name"] if anh else None}
+        await self.auswerten(frage, quelle, media or None, text=f"Betreff: {m['subject']}\n{m['text']}")
 
     async def mail_loop(self):
         while True:
@@ -344,17 +542,17 @@ class Assistent:
                     save_status(self.status)
                     await self.publish_status()
                     for m in mails:
-                        quelle = f"Mail von {m['sender']}: {m['subject']}"[:200]
-                        media = []
-                        datei = None
-                        for raw, fname, mime in m["files"][:5]:
-                            mid, rel = self.save_file(raw, fname, mime)
-                            media.append((mid, mime))
-                            datei = datei or rel
-                        await self.auswerten(quelle, media or None, text=f"Betreff: {m['subject']}\n{m['text']}", datei=datei)
+                        await self.mail_auswerten(m)
                 except Exception as err:
                     self.error(f"Postfach: {err}")
                     await self.publish_status()
+            try:
+                if self.status.get("aufgeraeumt") != dt.date.today().isoformat():
+                    self.aufraeumen()
+                    self.status["aufgeraeumt"] = dt.date.today().isoformat()
+                    save_status(self.status)
+            except Exception as err:
+                log.warning("Aufräumen fehlgeschlagen: %s", err)
             await asyncio.sleep(max(1, int(o.get("abruf_minuten", 5))) * 60)
 
     # ---------- Web (nur über Ingress erreichbar) ----------
@@ -377,6 +575,10 @@ Letzter Fehler: {st.get('letzter_fehler') or '–'}</p>
 
     async def handle_status(self, request):
         return web.json_response({"version": VERSION, **{k: v for k, v in self.status.items() if k != "monate"}})
+
+    @staticmethod
+    def nutzer(request):
+        return request.headers.get("X-Remote-User-Display-Name") or request.headers.get("X-Remote-User-Name") or "App"
 
     async def handle_upload(self, request):
         reader = await request.multipart()
@@ -403,11 +605,15 @@ Letzter Fehler: {st.get('letzter_fehler') or '–'}</p>
             return web.json_response({"ok": False, "fehler": "Keine Datei"}, status=400)
         if mime not in ALLOWED_TYPES:
             return web.json_response({"ok": False, "fehler": "Nur Fotos und PDFs"}, status=415)
-        user = request.headers.get("X-Remote-User-Display-Name") or request.headers.get("X-Remote-User-Name") or "App"
-        mid, rel = self.save_file(raw, fname, mime)
-        quelle = f"Upload von {user}: {fname}"[:200]
-        asyncio.create_task(self.auswerten(quelle, [(mid, mime)], text=notiz or None, datei=rel))
-        return web.json_response({"ok": True, "datei": rel})
+        user = self.nutzer(request)
+        mid, rel, qid = self.save_file(raw, fname, mime, user)
+        art = self.datei_art(mime, fname)
+        datei = {"qid": qid, "name": fname, "art": art, "mime": mime}
+        frage = self.nachricht(rolle="nutzer", art="datei", von=user, text=notiz, datei=datei)
+        quelle = {"art": art, "von": user, "zeit": frage["zeit"], "label": f"{art} von {user}: {fname}"[:200],
+                  "text": notiz or None, "qid": qid, "name": fname}
+        asyncio.create_task(self.auswerten(frage, quelle, [(mid, mime)], text=notiz or None))
+        return web.json_response({"ok": True, "id": frage["id"]})
 
     async def handle_text(self, request):
         try:
@@ -417,20 +623,77 @@ Letzter Fehler: {st.get('letzter_fehler') or '–'}</p>
         text = str(body.get("text") or "").strip()[:4000]
         if not text:
             return web.json_response({"ok": False, "fehler": "Kein Text"}, status=400)
-        user = request.headers.get("X-Remote-User-Display-Name") or request.headers.get("X-Remote-User-Name") or "App"
-        n, zus = await self.auswerten(f"Eingabe von {user}"[:200], None, text=text)
-        if n < 0:
-            return web.json_response({"ok": False, "fehler": "Auswertung fehlgeschlagen: " + zus}, status=502)
-        return web.json_response({"ok": True, "anzahl": n, "zusammenfassung": zus})
+        user = self.nutzer(request)
+        art = "Sprache" if body.get("sprache") else "Text"
+        frage = self.nachricht(rolle="nutzer", art="sprache" if body.get("sprache") else "text", von=user, text=text)
+        quelle = {"art": art, "von": user, "zeit": frage["zeit"], "label": f"Eingabe von {user}"[:200],
+                  "text": kurz(text, 300)}
+        asyncio.create_task(self.auswerten(frage, quelle, None, text=text))
+        return web.json_response({"ok": True, "id": frage["id"]})
+
+    async def handle_verlauf(self, request):
+        nachrichten = self.verlauf["nachrichten"][-150:]
+        return web.json_response({"ok": True, "stand": self.stand, "nachrichten": nachrichten})
+
+    async def handle_entscheidung(self, request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        vid, status = str(body.get("vid") or ""), str(body.get("status") or "")
+        if not vid or status not in ("uebernommen", "verworfen"):
+            return web.json_response({"ok": False, "fehler": "vid und status fehlen"}, status=400)
+        found = await self.entscheiden(vid, status, self.nutzer(request))
+        await self.publish_status()
+        return web.json_response({"ok": True, "gefunden": found})
+
+    async def handle_quelle(self, request):
+        q = self.quellen.get(request.match_info["qid"])
+        if not q:
+            return web.Response(status=404, text="Original nicht (mehr) vorhanden")
+        path = (MEDIA_ROOT / q["datei"]).resolve()
+        if not str(path).startswith(str(MEDIA_ROOT.resolve())) or not path.is_file():
+            return web.Response(status=404, text="Original nicht (mehr) vorhanden")
+        return web.FileResponse(path, headers={"Content-Type": q.get("mime") or "application/octet-stream",
+                                               "Cache-Control": "private, max-age=3600"})
+
+    async def handle_sprache(self, request):
+        """Nimmt eine WAV-Aufnahme (16 kHz, mono, 16 bit) an und gibt den erkannten Text zurück."""
+        raw = await request.read()
+        if not raw or len(raw) > MAX_AUDIO:
+            return web.json_response({"ok": False, "fehler": "Aufnahme leer oder zu lang"}, status=400)
+        stt = self.opt.get("stt_entity") or "stt.home_assistant_cloud"
+        headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "audio/wav",
+                   "X-Speech-Content": "format=wav; codec=pcm; sample_rate=16000; bit_rate=16; channel=1; language=de-DE"}
+        try:
+            async with self.session.post(f"{HA_API}/stt/{stt}", data=raw, headers=headers) as resp:
+                txt = await resp.text()
+                if resp.status >= 400:
+                    raise RuntimeError(f"{resp.status} {txt[:200]}")
+                res = json.loads(txt)
+        except Exception as err:
+            log.warning("Spracherkennung fehlgeschlagen: %s", err)
+            return web.json_response({"ok": False, "fehler": "Spracherkennung nicht erreichbar"}, status=502)
+        if res.get("result") != "success" or not (res.get("text") or "").strip():
+            return web.json_response({"ok": False, "fehler": "Ich habe nichts verstanden."})
+        return web.json_response({"ok": True, "text": res["text"].strip()})
 
     async def run(self):
         self.session = ClientSession(timeout=ClientTimeout(total=180))
+        try:
+            self.aufraeumen()
+        except Exception as err:
+            log.warning("Aufräumen fehlgeschlagen: %s", err)
         await self.publish_status()
         app = web.Application(middlewares=[self.only_ingress], client_max_size=MAX_BYTES + 1024 * 1024)
         app.router.add_get("/", self.handle_index)
         app.router.add_get("/status", self.handle_status)
         app.router.add_post("/upload", self.handle_upload)
         app.router.add_post("/text", self.handle_text)
+        app.router.add_get("/verlauf", self.handle_verlauf)
+        app.router.add_post("/entscheidung", self.handle_entscheidung)
+        app.router.add_get("/quelle/{qid}", self.handle_quelle)
+        app.router.add_post("/sprache", self.handle_sprache)
         runner = web.AppRunner(app)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", 8099).start()

@@ -88,6 +88,14 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Im Urlaubsmodus wird „Zuhause“ zur Seite „Urlaub“: Schalter, Status, Kameras, alle Räume und Thermostate kompakt
 - Einstellungen unter `home:` optional: `persons`, `extras`, `scenes`, `cameras`, `simulation`, `visitor`, `vacation`
 
+**0.15.0 – Assistent als Chat**
+- Gemeinsamer Familienverlauf: unten Foto, Bild, Datei und Textfeld, oben die Antworten des Assistenten mit Vorschlägen
+- Ein Rundknopf: Mikrofon bei leerem Feld (Spracheingabe über die Spracherkennung von Home Assistant), sonst Senden
+- Übernommene und verworfene Vorschläge bleiben im Verlauf sichtbar, mit Namen
+- Die Quelle steht in der Beschreibung jedes Termins und jeder Aufgabe, mit Link zum Original; im Termin-Fenster „Quelle ansehen“
+- Tablet: rechts offene Vorschläge und Aufgaben
+- Braucht den Familien-Assistenten ab 0.3.0
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
@@ -112,6 +120,7 @@ assistant:
   addon: <slug>_familien_assistent
   proposals: todo.assistent_vorschlage
   tasks: todo.familie_aufgaben
+  link: https://<adresse>/familie-app/zuhause   # Adresse für den Link „Original“ in Terminen
 allowance:
   start: 2027-W01                # erste Woche der Wochenliste (ISO-Woche)
   kids:

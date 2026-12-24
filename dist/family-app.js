@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.14.2";
+const VERSION = "0.15.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -229,6 +229,88 @@ const BASE_CSS = `
   .txtbox { display:flex; gap:10px; align-items:stretch; max-width:720px; margin-bottom:14px; }
   .txtbox textarea { flex:1; min-width:0; border:1px solid var(--fa-line); border-radius:14px; padding:12px 14px; font:inherit; font-size:15px; background:var(--fa-card); color:inherit; resize:vertical; min-height:52px; }
   .txtbox .uplbtn { flex:0 0 auto; padding:0 18px; }
+  /* Assistent als Chat */
+  .narrow main.pa { padding-bottom:0; }
+  .chat { display:grid; grid-template-columns:minmax(0,1fr); gap:28px; align-items:start; }
+  .wide .chat { grid-template-columns:minmax(0,680px) 320px; justify-content:center; }
+  @media (max-width: 1080px) { .wide .chat { grid-template-columns:minmax(0,680px); } .wide .chat .caside { display:none; } }
+  .ccol { display:flex; flex-direction:column; min-width:0; min-height:calc(100vh - 150px); }
+  .chead { margin-bottom:4px; align-items:center; }
+  .cchip { border:0; background:var(--fa-accent-soft); color:var(--fa-accent); border-radius:999px; padding:7px 12px; font-size:13px; font-weight:700; }
+  .cthread { flex:1; display:flex; flex-direction:column; justify-content:flex-end; gap:10px; padding:6px 0 12px; }
+  .cday { align-self:center; font-size:12px; color:var(--fa-mute); margin:8px 0 0; }
+  .cmore { align-self:center; border:0; background:var(--fa-btn); border-radius:14px; padding:6px 12px; font-size:13px; }
+  .cme { align-self:flex-end; display:flex; flex-direction:column; align-items:flex-end; gap:4px; max-width:84%; }
+  .cmeta { font-size:11px; color:var(--fa-mute); }
+  .cbub { border-radius:18px; padding:10px 14px; font-size:15px; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .cbub.me { background:var(--fa-accent); color:#fff; border-radius:18px 18px 4px 18px; }
+  .cbub.bot { background:var(--fa-card); border-radius:18px 18px 18px 4px; }
+  .cbub.err { background:#fbe9e7; color:#8c1d18; }
+  .cbub.pend { opacity:.7; }
+  .cmailh { font-weight:700; font-size:13px; margin-bottom:2px; }
+  .cmailt { font-size:13px; opacity:.9; margin-top:2px; }
+  .cimg { border:0; padding:0; background:var(--fa-btn); border-radius:16px 16px 4px 16px; overflow:hidden; width:170px; height:124px; display:flex; align-items:center; justify-content:center; font-size:13px; color:var(--fa-mute); }
+  .cimg img { width:100%; height:100%; object-fit:cover; display:block; }
+  .cfile { border:0; background:var(--fa-card); border-radius:16px 16px 4px 16px; padding:12px 14px; font-size:14px; font-weight:600; display:flex; gap:8px; align-items:center; max-width:100%; text-align:left; overflow-wrap:anywhere; }
+  .cbot { align-self:stretch; display:flex; flex-direction:column; gap:8px; max-width:560px; }
+  .cbotrow { display:flex; gap:8px; align-items:flex-end; }
+  .cav { width:28px; height:28px; border-radius:50%; background:var(--fa-accent); color:#fff; flex:none; display:flex; align-items:center; justify-content:center; }
+  .cav svg { width:16px; height:16px; }
+  .ccards { margin-left:36px; display:flex; flex-direction:column; gap:8px; }
+  .ccard { background:var(--fa-card); border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:10px; }
+  .ctop { display:flex; gap:12px; align-items:center; }
+  .cdate { width:48px; border-radius:10px; background:var(--fa-accent-soft); color:var(--fa-accent); display:flex; flex-direction:column; align-items:center; padding:5px 0; flex:none; line-height:1.15; }
+  .cdate small { font-size:11px; font-weight:600; }
+  .cdate b { font-size:19px; }
+  .ccard .t, .cdone .t { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .ccard b, .cdone b { font-size:15px; font-weight:650; }
+  .ccard .s, .cdone .s { font-size:13px; color:var(--fa-mute); }
+  .ccard .x { font-size:12px; color:var(--fa-mute); }
+  .cbtns { display:flex; gap:8px; }
+  .cbtns .actbtn { flex:1; border-radius:12px; padding:10px; }
+  .ccard.task { flex-direction:row; align-items:center; gap:10px; }
+  .cbox { width:24px; height:24px; border-radius:7px; border:2px solid var(--fa-accent); flex:none; }
+  .cbtn { border:0; width:40px; height:40px; border-radius:12px; background:var(--fa-btn); color:var(--fa-mute); flex:none; font-size:15px; }
+  .cbtn.ok { background:var(--fa-accent-soft); color:var(--fa-accent); font-weight:700; }
+  .cdone { background:var(--fa-card); border-radius:16px; padding:10px 12px; display:flex; gap:12px; align-items:center; }
+  .cdone .bar, .crow .bar { width:4px; align-self:stretch; min-height:30px; border-radius:2px; background:var(--pc); flex:none; }
+  .cdone .st { font-size:12px; color:#1f7a4d; margin-top:1px; }
+  .cdone.verworfen, .cdone.ersetzt, .cdone.weg { opacity:.6; }
+  .cdone.verworfen b { text-decoration:line-through; }
+  .cdone.verworfen .st, .cdone.ersetzt .st, .cdone.weg .st { color:var(--fa-mute); }
+  .typing { color:var(--fa-mute); }
+  .typing i { display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--fa-mute); margin-right:3px; animation:fadot 1.2s infinite ease-in-out; }
+  .typing i:nth-child(2) { animation-delay:.2s; }
+  .typing i:nth-child(3) { animation-delay:.4s; }
+  @keyframes fadot { 0%,80%,100% { opacity:.25; } 40% { opacity:1; } }
+  .cwrap { position:sticky; bottom:0; z-index:4; background:var(--fa-bg); padding:8px 0 14px; }
+  .narrow .cwrap { bottom:var(--fa-navh, 66px); margin:0 -16px; padding:8px 10px; background:var(--fa-card); border-top:1px solid var(--fa-line); }
+  .ccomp { display:flex; gap:4px; align-items:flex-end; }
+  .wide .ccomp { background:var(--fa-card); border-radius:24px; padding:8px 10px; box-shadow:0 1px 0 var(--fa-line); }
+  .cic { border:0; width:40px; height:44px; border-radius:12px; background:transparent; color:var(--fa-accent); flex:none; display:flex; align-items:center; justify-content:center; padding:0; }
+  .cic svg { width:22px; height:22px; }
+  .ccomp textarea { flex:1; min-width:0; border:0; border-radius:22px; height:44px; min-height:44px; max-height:140px; padding:11px 14px; margin-left:2px; font:inherit; font-size:16px; line-height:22px; background:var(--fa-bg); color:inherit; resize:none; outline:none; }
+  .csend { border:0; width:44px; height:44px; border-radius:50%; background:var(--fa-accent); color:#fff; flex:none; display:flex; align-items:center; justify-content:center; margin-left:4px; padding:0; }
+  .csend svg { width:20px; height:20px; }
+  .csend[disabled] { opacity:.5; }
+  .ccomp.rec { align-items:center; min-height:44px; }
+  .recdot { width:12px; height:12px; border-radius:50%; background:#d93025; margin:0 6px 0 12px; animation:fadot 1.2s infinite; flex:none; }
+  .rect { flex:1; font-size:15px; }
+  .cend { height:1px; }
+  .narrow .cend { height:var(--fa-navh, 66px); }
+  .cerr { color:#b3261e; font-size:13px; padding:0 4px 6px; }
+  .narrow .caside { display:none; }
+  .caside { position:sticky; top:16px; display:flex; flex-direction:column; gap:10px; padding-top:8px; }
+  .caside h2 { margin:6px 0 0; font-size:17px; }
+  .clist { background:var(--fa-card); border-radius:16px; overflow:hidden; }
+  .crow { display:flex; gap:10px; align-items:center; padding:11px 14px; border-top:1px solid var(--fa-line); }
+  .crow:first-child { border-top:0; }
+  .crow .t { flex:1; min-width:0; }
+  .crow b { display:block; font-size:14px; }
+  .crow .s { font-size:12px; color:var(--fa-mute); }
+  .crow .cbtn { width:34px; height:34px; border-radius:50%; }
+  .srcimg { width:100%; border-radius:12px; display:block; }
+  @media (prefers-color-scheme: dark) { .cbub.me, .csend, .cav { color:#0f141b; } .cbub.err { background:#3d1f1d; color:#f2b8b5; } .cdone .st { color:#8fd3a8; } }
   .uplbtn { border:0; border-radius:16px; padding:16px 12px; font-size:16px; font-weight:600; background:var(--fa-card); }
   .vlist { display:flex; flex-direction:column; gap:10px; }
   .vcard { background:var(--fa-card); border-radius:16px; padding:14px; }
@@ -407,6 +489,30 @@ function faSaveNav(page, module) { try { sessionStorage.setItem(FA_NAV_KEY, JSON
 function faLoadNav() { try { const v = JSON.parse(sessionStorage.getItem(FA_NAV_KEY) || "null"); return v && Date.now() - v.t < 15 * 60 * 1000 ? v : null; } catch (_) { return null; } }
 function faAll(fn) { for (const el of FA_INST) { try { fn(el); } catch (_) {} } }
 
+// Aufnahme (Float32, Gerätetakt) → WAV mit 16 kHz, mono, 16 bit für die Spracherkennung
+function faWav(chunks, rate) {
+  let len = 0;
+  chunks.forEach((c) => { len += c.length; });
+  const all = new Float32Array(len);
+  let o = 0;
+  chunks.forEach((c) => { all.set(c, o); o += c.length; });
+  const ratio = rate / 16000, n = Math.floor(all.length / ratio);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true);
+  v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * ratio), b = Math.min(all.length, Math.floor((i + 1) * ratio));
+    let s = 0;
+    for (let k = a; k < b; k++) s += all[k];
+    s = b > a ? s / (b - a) : 0;
+    s = Math.max(-1, Math.min(1, s));
+    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
 // Eigene Rückfrage statt window.confirm/alert: die werden in manchen
 // App-Ansichten (HA-App, eingebettete Browser) still unterdrückt.
 function faAsk(text, ok = "OK", cancel = "Abbrechen") {
@@ -499,6 +605,7 @@ class FamilyAppPanel extends HTMLElement {
       this._txtBlur = setTimeout(() => { if (this._formOpen && !this._sheet) { this._formOpen = false; if (this._dirty) { this._dirty = false; this._queue(); } } }, 400);
     });
     window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this._sheet) { this._sheet = null; this._queue(); } });
+    root.addEventListener("keydown", (e) => { if (e.target && e.target.id === "a-text" && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); this._sendText(); } });
   }
 
   set hass(hass) { this._hass = hass; this._queue(); }
@@ -635,11 +742,17 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "scene") this._hass.callService("scene", "turn_on", { entity_id: el.dataset.id }).catch((e) => console.error(e));
     else if (act === "zheat") { this._heatOpenState = !this._heatOpen(); try { localStorage.setItem("family-app-heat-open", this._heatOpenState ? "1" : "0"); } catch (_) {} this._queue(); }
     else if (act === "zsys") { this._page = "mehr"; this._module = "system"; this._loadSystem(true); this._queue(); }
-    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; if (this._page === "assistent") this._loadAssist(true); this._queue(); }
+    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; if (this._page === "assistent") { this._chatScroll = true; this._loadAssist(true); } this._queue(); }
     else if (act === "day") this._goDay(Number(el.dataset.d));
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
     else if (act === "upl") this._pickFiles(el.dataset.k);
     else if (act === "asend") this._sendText();
+    else if (act === "recstart") this._recStart();
+    else if (act === "recstop") this._recStop();
+    else if (act === "recx") this._recCancel();
+    else if (act === "srcopen") this._openSource(el.dataset.q);
+    else if (act === "cmore") { this._chatLimit = (this._chatLimit || 60) + 60; this._queue(); }
+    else if (act === "copen") { const f = this.shadowRoot.querySelector(".ccard"); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); }
     else if (act === "evopen") this._openEvent(el.dataset.k);
     else if (act === "evedit") this._editEvent();
     else if (act === "evdel") this._deleteEvent();
@@ -683,7 +796,7 @@ class FamilyAppPanel extends HTMLElement {
   _cancelHold() { clearTimeout(this._holdTimer); this._downAt = null; }
 
   _onInput(e) {
-    if (e.target && e.target.id === "a-text") { this._aText = e.target.value; this._holdText = Date.now() + 3000; return; }
+    if (e.target && e.target.id === "a-text") { this._aText = e.target.value; this._aVoice = this._aVoice && !!e.target.value; this._holdText = Date.now() + 3000; this._composerInput(e.target); return; }
     const r = e.target.closest("input[type=range]");
     if (!r) return;
     this._dragging = true;
@@ -764,6 +877,7 @@ class FamilyAppPanel extends HTMLElement {
     let title, body;
     if (this._sheet.kind === "book" || this._sheet.kind === "edit") return "";
     if (this._sheet.kind === "evd") return this._evDetailSheet();
+    if (this._sheet.kind === "src") return this._srcSheet();
     if (this._sheet.kind === "who") return this._whoSheet();
     if (this._sheet.kind === "evedit") return this._evEditSheet();
     if (this._sheet.kind === "room") {
@@ -908,6 +1022,7 @@ class FamilyAppPanel extends HTMLElement {
   async _loadAssist(force) {
     const c = this._aCfg();
     if (!c.proposals || !this._hass.callWS) return;
+    this._loadChat(force);
     const stamp = [c.proposals, c.tasks].map((id) => (this._hass.states[id] || {}).last_updated).join("|");
     if (!force && this._aStamp === stamp) return;
     if (this._aBusy) return;
@@ -970,29 +1085,29 @@ class FamilyAppPanel extends HTMLElement {
     const ta = this.shadowRoot.querySelector("#a-text");
     const text = ((ta && ta.value) || this._aText || "").trim();
     if (!text || this._aSending) return;
-    this._aText = text;
     this._aSending = true;
+    this._aPending = text;
+    this._aText = "";
+    if (ta) ta.value = "";
     this._formOpen = false;
     this._holdText = 0;
-    FA_UPL.msg = "Der Assistent liest …";
+    this._chatScroll = true;
     FA_UPL.err = null;
     this._queue();
     try {
-      const base = await this._ingressUrl();
-      const r = await fetch(base.replace(/\/$/, "") + "/text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), credentials: "same-origin" });
+      const r = await this._svc("/text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, sprache: !!this._aVoice }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.fehler || "Senden fehlgeschlagen (" + r.status + ")");
-      if (j.anzahl > 0) {
-        FA_UPL.msg = `Verstanden: ${j.anzahl === 1 ? "1 Vorschlag" : j.anzahl + " Vorschläge"} unten zum Prüfen.`;
-        this._aText = "";
-      } else FA_UPL.msg = `Nichts zum Eintragen gefunden${j.zusammenfassung ? ": " + j.zusammenfassung : ""}. Schreib es ruhig etwas genauer.`;
-      await this._loadAssist(true);
+      this._aVoice = false;
+      await this._loadChat(true);
     } catch (err) {
       console.error("Family App: Text senden fehlgeschlagen", err);
-      FA_UPL.msg = null;
       FA_UPL.err = String(err.message || err);
+      this._aText = text;
     }
+    this._aPending = null;
     this._aSending = false;
+    this._chatScroll = true;
     faAll((el) => el._queue());
     this._queue();
   }
@@ -1013,6 +1128,7 @@ class FamilyAppPanel extends HTMLElement {
     try { input.value = ""; } catch (_) {}
     if (!files.length) return;
     FA_UPL.msg = `Lade ${files.length === 1 ? "1 Datei" : files.length + " Dateien"} hoch …`;
+    this._chatScroll = true;
     FA_UPL.err = null;
     faAll((el) => el._queue()); this._queue();
     try {
@@ -1025,9 +1141,10 @@ class FamilyAppPanel extends HTMLElement {
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.ok) throw new Error(j.fehler || "Hochladen fehlgeschlagen (" + r.status + ")");
       }
-      FA_UPL.msg = "Hochgeladen. Der Assistent liest das jetzt, die Vorschläge erscheinen in etwa einer Minute.";
-      setTimeout(() => faAll((el) => el._loadAssist(true)), 25000);
-      setTimeout(() => faAll((el) => el._loadAssist(true)), 60000);
+      FA_UPL.msg = null;
+      this._chatScroll = true;
+      await this._loadChat(true);
+      setTimeout(() => faAll((el) => el._loadAssist(true)), 30000);
     } catch (err) {
       console.error("Family App: Upload fehlgeschlagen", err);
       FA_UPL.msg = null;
@@ -1068,7 +1185,8 @@ class FamilyAppPanel extends HTMLElement {
       if (v.typ === "aufgabe") {
         const data = { entity_id: c.tasks, item: (v.person && v.person !== "Familie" ? v.person + ": " : "") + v.titel };
         if (v.faellig) data.due_date = v.faellig;
-        if (v.notiz) data.description = v.notiz;
+        const tdesc = [v.notiz || "", ...this._srcLines(v)].filter(Boolean).join("\n");
+        if (tdesc) data.description = tdesc;
         await this._hass.callService("todo", "add_item", data);
       } else {
         const { cal, viaFamily } = this._personCal(v.person);
@@ -1085,12 +1203,13 @@ class FamilyAppPanel extends HTMLElement {
           v.einpacken && v.einpacken.length ? "Einpacken: " + v.einpacken.join(", ") : "",
           v.erinnerung ? "Erinnerung: " + v.erinnerung : "",
           v.notiz || "",
-          v.quelle ? "Quelle: " + v.quelle : "",
+          ...this._srcLines(v),
         ].filter(Boolean).join("\n");
         const summary = (viaFamily && v.person && v.person !== "Familie" ? v.person + " " : "") + v.titel;
         const ev = { summary, dtstart: start, dtend: end };
         if (desc) ev.description = desc;
         if (v.ort) ev.location = v.ort;
+        if (v.wiederholung) ev.rrule = String(v.wiederholung).replace(/^RRULE:/i, "");
         await this._hass.callWS({ type: "calendar/event/create", entity_id: cal, event: ev });
         // Einpacken und Erinnerung als Aufgabe für den Vortag
         if (c.tasks && ((v.einpacken && v.einpacken.length) || v.erinnerung)) {
@@ -1101,7 +1220,7 @@ class FamilyAppPanel extends HTMLElement {
         delete this._loadedDays[this._dayKey(0)];
       }
       if (v.uid) await this._hass.callService("todo", "remove_item", { entity_id: c.proposals, item: v.uid });
-      FA_UPL.msg = `Übernommen: ${v.titel}`;
+      await this._decide(v, "uebernommen");
       await this._loadAssist(true);
     } catch (err) {
       console.error("Family App: Übernehmen fehlgeschlagen", err);
@@ -1114,6 +1233,7 @@ class FamilyAppPanel extends HTMLElement {
     if (!await faAsk(`Vorschlag verwerfen?\n${v ? v.titel : ""}`, "Verwerfen")) return;
     try {
       await this._hass.callService("todo", "remove_item", { entity_id: this._aCfg().proposals, item: uid });
+      await this._decide(v, "verworfen");
       await this._loadAssist(true);
     } catch (err) { faAsk("Das hat nicht geklappt.", "OK", null); }
   }
@@ -1194,57 +1314,364 @@ class FamilyAppPanel extends HTMLElement {
       </div></div></div>`;
   }
 
+  /* ---------- Seite „Assistent“ als Chat ---------- */
+  async _svc(path, opts) {
+    const base = await this._ingressUrl();
+    return fetch(base.replace(/\/$/, "") + path, Object.assign({ credentials: "same-origin" }, opts || {}));
+  }
+
+  async _loadChat(force) {
+    const c = this._aCfg();
+    if (!c.addon || !this._hass.callWS) return;
+    const st = this._hass.states[c.sensor || "sensor.familien_assistent"];
+    const stand = st && st.attributes && st.attributes.verlauf_stand;
+    if (!force && this._chat && this._chatStand === stand) return;
+    if (this._chatBusy) { this._chatAgain = true; return; }
+    this._chatBusy = true;
+    this._chatStand = stand;
+    try {
+      const r = await this._svc("/verlauf");
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error("Verlauf nicht geladen (" + r.status + ")");
+      const before = (this._chat || []).length;
+      this._chat = j.nachrichten || [];
+      if (this._chat.length !== before) this._chatGrew = true;
+      this._chatErr = null;
+      clearTimeout(this._chatPoll);
+      if (this._chat.some((m) => m.status === "liest")) this._chatPoll = setTimeout(() => this._loadChat(true), 15000);
+    } catch (err) {
+      console.error("Family App: Verlauf laden fehlgeschlagen", err);
+      this._chatErr = "Der Verlauf konnte nicht geladen werden.";
+    }
+    this._chatBusy = false;
+    if (this._chatAgain) { this._chatAgain = false; this._loadChat(true); }
+    this._queue();
+  }
+
+  async _decide(v, status) {
+    if (!v || !v.vid) return;
+    (this._chat || []).forEach((m) => (m.vorschlaege || []).forEach((x) => {
+      if (x.vid === v.vid) { x.status = status; x.von = (this._hass.user && this._hass.user.name) || ""; }
+    }));
+    try {
+      await this._svc("/entscheidung", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vid: v.vid, status }) });
+    } catch (err) { console.warn("Family App: Entscheidung nicht gemeldet", err); }
+  }
+
+  _linkBase() { return this._aCfg().link || (location.origin + location.pathname); }
+
+  // Quelle als Zeilen für die Beschreibung von Termin und Aufgabe
+  _srcLines(v) {
+    const q = v.q || {}, out = [];
+    if (q.art) {
+      const z = q.zeit ? new Date(q.zeit) : null;
+      const when = z && isFinite(z) ? z.toLocaleDateString("de-DE", { day: "numeric", month: "numeric", year: "numeric" }) + " " + this._fmtTime(z) : "";
+      out.push("Quelle: " + [q.art + (q.name ? ` „${q.name}“` : ""), q.von, when].filter(Boolean).join(" · "));
+      if (q.text) out.push(`„${String(q.text).slice(0, 300)}“`);
+      if (q.qid) { const b = this._linkBase(); out.push("Original: " + b + (b.indexOf("?") >= 0 ? "&" : "?") + "quelle=" + q.qid); }
+    } else if (v.quelle) out.push("Quelle: " + v.quelle);
+    return out;
+  }
+
+  _rruleText(r) {
+    if (!r) return "";
+    const p = {};
+    String(r).replace(/^RRULE:/i, "").split(";").forEach((kv) => { const [k, val] = kv.split("="); if (k) p[k.toUpperCase()] = val || ""; });
+    const n = Number(p.INTERVAL || 1);
+    const unit = { DAILY: ["jeden Tag", "Tage"], WEEKLY: ["jede Woche", "Wochen"], MONTHLY: ["jeden Monat", "Monate"], YEARLY: ["jedes Jahr", "Jahre"] }[p.FREQ] || ["regelmäßig", ""];
+    let t = n > 1 ? `alle ${n} ${unit[1]}` : unit[0];
+    if (p.UNTIL) {
+      const u = p.UNTIL.slice(0, 8);
+      const d = new Date(`${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6, 8)}T00:00:00`);
+      if (isFinite(d)) t += " bis " + d.toLocaleDateString("de-DE", { day: "numeric", month: "long" });
+    } else if (p.COUNT) t += ` (${p.COUNT}-mal)`;
+    return t;
+  }
+
+  _dayLabel(day) {
+    const today = this._ymd(new Date());
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    if (day === today) return "Heute";
+    if (day === this._ymd(y)) return "Gestern";
+    const d = new Date(day + "T00:00:00");
+    return isFinite(d) ? d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" }) : "";
+  }
+
+  _pColor(name) {
+    const p = this._people().find((x) => x.name === name);
+    return p ? p.color : "var(--fa-accent)";
+  }
+
+  _cTime(v) {
+    if (!v.start) return "ohne Datum";
+    const allDay = v.ganztaegig || v.start.length <= 10;
+    if (allDay) {
+      if (v.ende && v.ende.slice(0, 10) > v.start.slice(0, 10)) {
+        const e = new Date(v.ende.slice(0, 10) + "T00:00:00"); e.setDate(e.getDate() - 1);
+        if (this._ymd(e) > v.start.slice(0, 10)) return "bis " + e.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" }) + " · ganztägig";
+      }
+      return "ganztägig";
+    }
+    const s = new Date(v.start), e = v.ende && v.ende.length > 10 ? new Date(v.ende) : null;
+    if (e && v.ende.slice(0, 10) !== v.start.slice(0, 10)) return this._fmtWhen(v);
+    return `${this._fmtTime(s)}${e ? "–" + this._fmtTime(e) : ""} Uhr`;
+  }
+
+  _cCard(v, p, status, von) {
+    const isTask = v.typ === "aufgabe";
+    const color = this._pColor(v.person);
+    const title = esc(v.titel || v.summary || "");
+    const who = esc(v.person || "Familie");
+    if (status !== "offen" || !p) {
+      const by = von ? " · von " + esc(von) : "";
+      const txt = status === "uebernommen" ? `✓ ${isTask ? "in Aufgaben" : "im Kalender"}${by}`
+        : status === "verworfen" ? `verworfen${by}` : status === "ersetzt" ? "durch neuen Vorschlag ersetzt" : "nicht mehr offen";
+      return `<div class="cdone ${esc(status)}" style="--pc:${esc(color)}"><span class="bar"></span><span class="t"><b>${title}</b>
+        <span class="s">${isTask ? "Aufgabe" : who} · ${esc(this._fmtWhen(v))}</span><span class="st">${txt}</span></span></div>`;
+    }
+    const uid = esc(p.uid);
+    if (isTask) {
+      return `<div class="ccard task"><span class="cbox" style="border-color:${esc(color)}"></span>
+        <span class="t"><b>${title}</b><span class="s">Aufgabe · ${esc(this._fmtWhen(v))}${v.person && v.person !== "Familie" ? " · " + who : ""}</span></span>
+        <button class="cbtn" data-act="vedit" data-uid="${uid}" aria-label="Ändern">✎</button>
+        <button class="cbtn" data-act="vdrop" data-uid="${uid}" aria-label="Verwerfen">✕</button>
+        <button class="cbtn ok" data-act="vtake" data-uid="${uid}" aria-label="Übernehmen">✓</button></div>`;
+    }
+    let block = `<span class="cdate"><small>–</small><b>?</b><small></small></span>`;
+    if (v.start) {
+      const d = new Date(v.start.length > 10 ? v.start : v.start + "T00:00:00");
+      if (isFinite(d)) block = `<span class="cdate"><small>${esc(d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "").toUpperCase())}</small><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString("de-DE", { month: "short" }))}</small></span>`;
+    }
+    const extra = [
+      v.ort ? "📍 " + esc(v.ort) : "",
+      v.einpacken && v.einpacken.length ? "Einpacken: " + esc(v.einpacken.join(", ")) : "",
+      v.wiederholung ? "🔁 " + esc(this._rruleText(v.wiederholung)) : "",
+      v.erinnerung ? "🔔 " + esc(v.erinnerung) : "",
+    ].filter(Boolean);
+    return `<div class="ccard"><div class="ctop">${block}<span class="t"><b>${title}</b>
+        <span class="s">${esc(this._cTime(v))} · <span style="color:${esc(color)};font-weight:600">${who}</span></span>
+        ${extra.map((x) => `<span class="x">${x}</span>`).join("")}</span></div>
+      <div class="cbtns"><button class="actbtn" data-act="vtake" data-uid="${uid}">Übernehmen</button>
+        <button class="actbtn ghost" data-act="vedit" data-uid="${uid}">Ändern</button>
+        <button class="cbtn" data-act="vdrop" data-uid="${uid}" aria-label="Verwerfen">✕</button></div></div>`;
+  }
+
+  _cUser(m) {
+    const z = new Date(m.zeit);
+    const time = isFinite(z) ? this._fmtTime(z) : "";
+    const base = this._ingressBase ? this._ingressBase.replace(/\/$/, "") : null;
+    const file = (d) => {
+      if (!d) return "";
+      if (d.mime && d.mime.indexOf("image/") === 0) {
+        return `<button class="cimg" data-act="srcopen" data-q="${esc(d.qid)}" aria-label="${esc(d.art || "Bild")} ansehen">${base ? `<img src="${esc(base + "/quelle/" + d.qid)}" alt="" loading="lazy">` : esc(d.art || "Bild")}</button>`;
+      }
+      return `<button class="cfile" data-act="srcopen" data-q="${esc(d.qid)}">📄 ${esc(d.name || d.art || "Datei")}</button>`;
+    };
+    let body;
+    if (m.art === "mail") {
+      const anh = m.anhaenge || [];
+      body = `<div class="cbub me"><div class="cmailh">✉︎ Mail · ${esc(m.betreff || "")}</div>${m.text ? `<div class="cmailt">${esc(m.text)}</div>` : ""}</div>${anh.map(file).join("")}`;
+    } else if (m.datei) {
+      body = file(m.datei) + (m.text ? `<div class="cbub me">${esc(m.text)}</div>` : "");
+    } else body = `<div class="cbub me">${esc(m.text || "")}${m.art === "sprache" ? " 🎙" : ""}</div>`;
+    return `<div class="cme">${body}<div class="cmeta">${esc(m.von || "")}${time ? " · " + time : ""}</div></div>`;
+  }
+
+  _cBot(m, byVid) {
+    const av = `<span class="cav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg></span>`;
+    if (m.status === "liest") return `<div class="cbot"><div class="cbotrow">${av}<div class="cbub bot typing"><i></i><i></i><i></i> liest …</div></div></div>`;
+    const cards = (m.vorschlaege || []).map((v) => {
+      const p = byVid[v.vid];
+      let st = v.status || "offen";
+      if (st === "offen" && !p) st = "weg";
+      return this._cCard(p || v, p, st, v.von);
+    }).join("");
+    return `<div class="cbot"><div class="cbotrow">${av}<div class="cbub bot ${m.status === "fehler" ? "err" : ""}">${esc(m.text || "")}</div></div>${cards ? `<div class="ccards">${cards}</div>` : ""}</div>`;
+  }
+
+  _composer() {
+    const rec = this._rec;
+    const svg = (d, w) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+    if (rec) {
+      const s = Math.round((Date.now() - rec.start) / 1000);
+      return `<div class="ccomp rec"><span class="recdot"></span><span class="rect">${rec.busy ? "Erkenne Sprache …" : `Aufnahme läuft · 0:${String(s).padStart(2, "0")}`}</span>
+        <button class="cic" data-act="recx" aria-label="Aufnahme abbrechen" ${rec.busy ? "disabled" : ""}>${svg("M6 6l12 12M18 6L6 18")}</button>
+        <button class="csend" data-act="recstop" aria-label="Aufnahme beenden" ${rec.busy ? "disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button></div>`;
+    }
+    return `<div class="ccomp">
+      <button class="cic" data-act="upl" data-k="foto" aria-label="Foto aufnehmen">${svg("M4 7h3l2-2h6l2 2h3v12H4zM12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z")}</button>
+      <button class="cic" data-act="upl" data-k="bild" aria-label="Bild auswählen">${svg("M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01")}</button>
+      <button class="cic" data-act="upl" data-k="datei" aria-label="Datei auswählen">${svg("M6 3h9l3 3v15H6zM9 12h6M9 16h6")}</button>
+      <textarea id="a-text" rows="1" placeholder="Nachricht …" aria-label="Nachricht an den Assistenten">${esc(this._aText || "")}</textarea>
+      ${this._goBtn()}</div>`;
+  }
+
+  _goBtn() {
+    const has = !!String(this._aText || "").trim();
+    const icon = has ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
+    return `<button class="csend" id="a-go" data-act="${has ? "asend" : "recstart"}" aria-label="${has ? "Senden" : "Sprechen"}" ${this._aSending ? "disabled" : ""}>${icon}</button>`;
+  }
+
+  // Beim Tippen: Knopf zwischen Mikrofon und Senden umschalten, Feld mitwachsen lassen (ohne neu zu zeichnen)
+  _composerInput(ta) {
+    ta.style.height = "auto";
+    ta.style.height = Math.min(140, Math.max(44, ta.scrollHeight)) + "px";
+    const btn = this.shadowRoot.querySelector("#a-go");
+    if (!btn) return;
+    const want = String(ta.value || "").trim() ? "asend" : "recstart";
+    if (btn.dataset.act !== want) btn.outerHTML = this._goBtn();
+  }
+
+  async _recStart() {
+    if (this._rec) return;
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      faAsk("Die Spracheingabe geht nur über die sichere Adresse (https). Nimm solange das Mikrofon der Tastatur.", "OK", null);
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ctx;
+    try { ctx = new AC(); } catch (_) { faAsk("Dieses Gerät kann hier nicht aufnehmen. Nimm das Mikrofon der Tastatur.", "OK", null); return; }
+    this._formOpen = false;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    } catch (err) {
+      try { ctx.close(); } catch (_) {}
+      faAsk("Kein Zugriff auf das Mikrofon. Erlaube es in den Einstellungen – oder nimm das Mikrofon der Tastatur.", "OK", null);
+      return;
+    }
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const rec = { stream, ctx, src, proc, chunks: [], rate: ctx.sampleRate, start: Date.now(), busy: false };
+    proc.onaudioprocess = (e) => { if (!rec.busy) rec.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    src.connect(proc);
+    proc.connect(ctx.destination);
+    if (ctx.state === "suspended") { try { await ctx.resume(); } catch (_) {} }
+    this._rec = rec;
+    FA_UPL.err = null;
+    rec.timer = setInterval(() => {
+      const s = Math.round((Date.now() - rec.start) / 1000);
+      const el = this.shadowRoot.querySelector(".rect");
+      if (el && !rec.busy) el.textContent = `Aufnahme läuft · 0:${String(s).padStart(2, "0")}`;
+      if (s >= 30) this._recStop();
+    }, 500);
+    this._queue();
+  }
+
+  _recEnd(rec) {
+    clearInterval(rec.timer);
+    try { rec.proc.disconnect(); rec.src.disconnect(); } catch (_) {}
+    try { rec.stream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+    try { rec.ctx.close(); } catch (_) {}
+  }
+
+  _recCancel() { const r = this._rec; if (!r) return; this._recEnd(r); this._rec = null; this._queue(); }
+
+  async _recStop() {
+    const rec = this._rec;
+    if (!rec || rec.busy) return;
+    rec.busy = true;
+    this._recEnd(rec);
+    this._queue();
+    try {
+      const wav = faWav(rec.chunks, rec.rate);
+      if (wav.size < 16000) throw new Error("Die Aufnahme war zu kurz.");
+      const r = await this._svc("/sprache", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav });
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok) throw new Error(j.fehler || "Die Spracherkennung hat nicht geklappt.");
+      const prev = String(this._aText || "").trim();
+      this._aText = (prev ? prev + " " : "") + j.text;
+      this._aVoice = true;
+    } catch (err) {
+      FA_UPL.err = String(err.message || err);
+    }
+    this._rec = null;
+    this._queue();
+  }
+
+  async _openSource(qid) {
+    if (!qid) return;
+    this._sheet = { kind: "src", qid, url: null, type: null, err: null };
+    this._queue();
+    try {
+      const r = await this._svc("/quelle/" + encodeURIComponent(qid));
+      if (!r.ok) throw new Error(r.status === 404 ? "Das Original ist nicht mehr vorhanden. Originale bleiben ein Jahr gespeichert." : "Das Original konnte nicht geladen werden (" + r.status + ").");
+      const b = await r.blob();
+      if (this._sheet && this._sheet.qid === qid) { this._sheet.url = URL.createObjectURL(b); this._sheet.type = b.type; }
+    } catch (err) {
+      if (this._sheet && this._sheet.qid === qid) this._sheet.err = String(err.message || err);
+    }
+    this._queue();
+  }
+
+  _srcSheet() {
+    const s = this._sheet;
+    let body;
+    if (s.err) body = `<div class="err">${esc(s.err)}</div>`;
+    else if (!s.url) body = `<div class="empty">Lade das Original …</div>`;
+    else if ((s.type || "").indexOf("image/") === 0) body = `<img class="srcimg" src="${esc(s.url)}" alt="Original">`;
+    else body = `<div class="vbtns"><a class="actbtn" href="${esc(s.url)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">PDF öffnen</a></div>`;
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Original">
+      <div class="sheet-head"><h3>Original</h3><button class="close" data-act="close">Schließen</button></div>${body}</div></div>`;
+  }
+
   _assistent() {
     const c = this._aCfg();
     if (!c.proposals) return `<header><div><h1>Assistent</h1></div></header><div class="empty">Noch nicht eingerichtet.</div>`;
     this._loadAssist();
-    const st = this._hass.states["sensor.familien_assistent"];
+    const st = this._hass.states[c.sensor || "sensor.familien_assistent"];
     const props = this._proposals || [];
+    const byVid = {};
+    props.forEach((p) => { if (p.vid) byVid[p.vid] = p; });
+    const chat = this._chat || [];
+    const known = new Set();
+    chat.forEach((m) => (m.vorschlaege || []).forEach((v) => known.add(v.vid)));
+    const legacy = props.filter((p) => !p.vid || !known.has(p.vid));
+    const limit = this._chatLimit || 60;
+    const shown = chat.slice(-limit);
+    let thread = chat.length > limit ? `<button class="cmore" data-act="cmore">Ältere Nachrichten anzeigen</button>` : "";
+    let lastDay = "";
+    const av = `<span class="cav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg></span>`;
+    if (!chat.length && this._chat) {
+      thread += `<div class="cbot"><div class="cbotrow">${av}<div class="cbub bot">Schick mir ein Foto, ein PDF oder schreib einfach, was ansteht – zum Beispiel „Mara hat am 14.1. um 15 Uhr Zahnarzt“. Ich mache daraus Vorschläge für Kalender und Aufgaben.</div></div></div>`;
+    }
+    for (const m of shown) {
+      const day = String(m.zeit || "").slice(0, 10);
+      if (day && day !== lastDay) { thread += `<div class="cday">${esc(this._dayLabel(day))}</div>`; lastDay = day; }
+      thread += m.rolle === "nutzer" ? this._cUser(m) : this._cBot(m, byVid);
+    }
+    if (legacy.length) {
+      thread += `<div class="cbot"><div class="cbotrow">${av}<div class="cbub bot">Noch offen aus früheren Eingängen:</div></div>
+        <div class="ccards">${legacy.map((p) => this._cCard(p, p, "offen")).join("")}</div></div>`;
+    }
+    if (this._aPending) thread += `<div class="cme"><div class="cbub me pend">${esc(this._aPending)}</div><div class="cmeta">wird gesendet …</div></div>`;
+    else if (FA_UPL.msg) thread += `<div class="cme"><div class="cbub me pend">${esc(FA_UPL.msg)}</div></div>`;
+
+    const errs = [FA_UPL.err, this._chatErr, this._aError, st && st.state === "fehler" && st.attributes.letzter_fehler ? "Assistent: " + st.attributes.letzter_fehler : null].filter(Boolean);
     const tasks = (this._tasks || []).slice().sort((a, b) => String(a.due || "9").localeCompare(String(b.due || "9")));
-    const icon = (v) => (v.typ === "aufgabe" ? "☑️" : "📅");
-    const cards = props.length ? props.map((v) => `
-      <div class="vcard">
-        <div class="vsrc">${esc(v.quelle || "")}</div>
-        <div class="vtitle">${icon(v)} ${esc(v.titel || v.summary)}</div>
-        <div class="s">${esc(this._fmtWhen(v))} · ${esc(v.person || "Familie")}</div>
-        ${v.einpacken && v.einpacken.length ? `<div class="vextra">🎒 Einpacken: ${esc(v.einpacken.join(", "))}</div>` : ""}
-        ${v.erinnerung ? `<div class="vextra">🔔 ${esc(v.erinnerung)}</div>` : ""}
-        <div class="vbtns">
-          <button class="actbtn" data-act="vtake" data-uid="${esc(v.uid)}">Übernehmen</button>
-          <button class="actbtn ghost" data-act="vedit" data-uid="${esc(v.uid)}">Ändern</button>
-          <button class="del" data-act="vdrop" data-uid="${esc(v.uid)}" aria-label="Verwerfen">×</button>
-        </div>
-      </div>`).join("") : `<div class="empty">Keine offenen Vorschläge.</div>`;
     const taskRows = tasks.length ? tasks.map((t) => {
       const due = t.due ? new Date(String(t.due).slice(0, 10) + "T00:00:00") : null;
       const late = due && due < this._dayBounds(0);
-      return `<div class="row"><button class="tickbox" data-act="taskdone" data-uid="${esc(t.uid)}" aria-label="Erledigt"></button>
-        <div class="t"><div class="n">${esc(t.summary)}</div>${due ? `<div class="s ${late ? "late" : ""}">bis ${due.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}</div>` : ""}</div></div>`;
-    }).join("") : `<div class="empty">Keine offenen Aufgaben.</div>`;
+      return `<div class="crow"><button class="tickbox" data-act="taskdone" data-uid="${esc(t.uid)}" aria-label="Erledigt"></button>
+        <span class="t"><b>${esc(t.summary)}</b>${due ? `<span class="s ${late ? "late" : ""}">bis ${due.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}</span>` : ""}</span></div>`;
+    }).join("") : `<div class="crow"><span class="t"><span class="s">Keine offenen Aufgaben.</span></span></div>`;
+    const openRows = props.length ? props.map((p) => `<div class="crow" style="--pc:${esc(this._pColor(p.person))}"><span class="bar"></span>
+        <span class="t"><b>${esc(p.titel || p.summary)}</b><span class="s">${esc(this._fmtWhen(p))}</span></span>
+        <button class="cbtn ok" data-act="vtake" data-uid="${esc(p.uid)}" aria-label="Übernehmen">✓</button></div>`).join("")
+      : `<div class="crow"><span class="t"><span class="s">Nichts offen.</span></span></div>`;
 
-    return `
-      <header><div><h1>Assistent</h1><div class="sub">Foto, PDF, Screenshot, Text oder Mail an den Assistenten – du bestätigst, was eingetragen wird.</div></div></header>
-      <div class="uplrow">
-        <button class="uplbtn" data-act="upl" data-k="foto">📷 Foto</button>
-        <button class="uplbtn" data-act="upl" data-k="bild">🖼️ Bild</button>
-        <button class="uplbtn" data-act="upl" data-k="datei">📄 Datei</button>
+    return `<div class="chat">
+      <div class="ccol">
+        <header class="chead"><div><h1>Assistent</h1></div>${props.length ? `<button class="cchip" data-act="copen">${props.length} offen</button>` : ""}</header>
+        <div class="cthread">${thread}</div>
+        <div class="cwrap">${errs.map((e) => `<div class="cerr">${esc(e)}</div>`).join("")}${this._composer()}</div>
+        <div class="cend"></div>
       </div>
-      <div class="txtbox"><textarea id="a-text" rows="2" placeholder="Was soll ich eintragen? z. B. „Mara hat am 14.1. um 15 Uhr Zahnarzt“ – tippen, diktieren oder Text/Bild einfügen">${esc(this._aText || "")}</textarea>
-        <button class="uplbtn" data-act="asend" ${this._aSending ? "disabled" : ""}>${this._aSending ? "Lese …" : "Senden"}</button></div>
-      ${FA_UPL.msg ? `<div class="info">${esc(FA_UPL.msg)}</div>` : (() => {
-        const le = st && st.attributes && st.attributes.letztes_ergebnis;
-        if (!le || le.anzahl > 0 || this._hoursSince(le.zeit) > 2) return "";
-        return `<div class="info">Zuletzt gelesen (${esc(this._ago(le.zeit))}): ${esc(le.zusammenfassung || le.quelle)} – nichts zum Eintragen gefunden.</div>`;
-      })()}
-      ${FA_UPL.err ? `<div class="err">${esc(FA_UPL.err)}</div>` : ""}
-      <div class="cols">
-        <section><h2>Vorschläge prüfen${props.length ? " · " + props.length : ""}</h2><div class="vlist">${cards}</div></section>
-        <section><h2>Aufgaben</h2><div class="list">${taskRows}</div></section>
-      </div>
-      ${this._aError ? `<div class="err">${esc(this._aError)}</div>` : ""}
-      ${st && st.attributes.letzter_fehler && st.state === "fehler" ? `<div class="err">Assistent: ${esc(st.attributes.letzter_fehler)}</div>` : ""}
-      ${this._sheet && this._sheet.kind === "edit" ? this._editSheet() : ""}
-      <div class="ver">Family App ${VERSION}</div>`;
+      <aside class="caside"><h2>Offene Vorschläge · ${props.length}</h2><div class="clist">${openRows}</div>
+        <h2>Aufgaben</h2><div class="clist">${taskRows}</div></aside>
+    </div>
+    ${this._sheet && this._sheet.kind === "edit" ? this._editSheet() : ""}`;
   }
 
   /* ---------- Seite „Mehr“ und Taschengeld ---------- */
@@ -1527,7 +1954,7 @@ class FamilyAppPanel extends HTMLElement {
     const loc = this._evLoc(ev);
     if (loc) out.push("📍 " + esc(loc.length > 40 ? loc.slice(0, 38) + "…" : loc));
     if (this._evPack(ev)) out.push("🎒");
-    const note = String(ev.description || "").split("\n").map((l) => l.trim()).filter((l) => l && !/^(Einpacken|Erinnerung|Quelle):/.test(l));
+    const note = String(ev.description || "").split("\n").map((l) => l.trim()).filter((l) => l && !/^(Einpacken|Erinnerung|Quelle|Original):/.test(l) && !/^„/.test(l));
     if (note.length) out.push("📝");
     return out.join(" · ");
   }
@@ -1562,7 +1989,8 @@ class FamilyAppPanel extends HTMLElement {
     const loc = this._evLoc(ev);
     const lines = String(ev.description || "").split("\n").map((l) => l.trim()).filter(Boolean);
     const pack = this._evPack(ev);
-    const rest = lines.filter((l) => !/^Einpacken:/.test(l));
+    const orig = lines.map((l) => /^Original:.*[?&]quelle=([A-Za-z0-9]+)/.exec(l)).find(Boolean);
+    const rest = lines.filter((l) => !/^(Einpacken|Original):/.test(l));
     const color = o.color || "var(--fa-accent)";
     return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Termin">
       <div class="sheet-head"><h3>${esc(this._plainTitle(i))}</h3><button class="close" data-act="vcancel">Schließen</button></div>
@@ -1573,6 +2001,7 @@ class FamilyAppPanel extends HTMLElement {
         ${loc ? `<div class="evd-row"><span class="evd-ic">📍</span><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc)}" target="_blank" rel="noopener">${esc(loc)}</a></div>` : ""}
         ${pack ? `<div class="evd-row"><span class="evd-ic">🎒</span><span>${esc(pack)}</span></div>` : ""}
         ${rest.length ? `<div class="evd-note">${rest.map((l) => esc(l)).join("<br>")}</div>` : ""}
+        ${orig ? `<div class="vbtns"><button class="actbtn ghost" data-act="srcopen" data-q="${esc(orig[1])}">Quelle ansehen</button></div>` : ""}
       </div>
       ${admin ? `<div class="vbtns evd-btns">
         ${series ? "" : `<button class="actbtn" data-act="evedit">Ändern</button>`}
@@ -2508,10 +2937,23 @@ class FamilyAppPanel extends HTMLElement {
   _render() {
     if (!this._hass) return;
     if (!this._page) {
+      try {
+        const sp = new URLSearchParams(location.search), hm = /quelle=([A-Za-z0-9]+)/.exec(location.hash || "");
+        const q = sp.get("quelle") || (hm && hm[1]);
+        if (q) {
+          this._page = "assistent";
+          setTimeout(() => this._openSource(q), 0);
+          sp.delete("quelle");
+          const qs = sp.toString();
+          history.replaceState(history.state, "", location.pathname + (qs ? "?" + qs : ""));
+        }
+      } catch (_) {}
+    }
+    if (!this._page) {
       const nav = faLoadNav();
       this._page = (nav && nav.page) || this._cfg().start_page || "heute";
       if (nav && nav.module) this._module = nav.module;
-      if (this._page === "assistent") this._loadAssist(true);
+      if (this._page === "assistent") { this._chatScroll = true; this._loadAssist(true); }
     }
     faSaveNav(this._page, this._module || null);
     if (!this._refresh) this._refresh = setInterval(() => {
@@ -2521,16 +2963,30 @@ class FamilyAppPanel extends HTMLElement {
     const narrow = this._isNarrow();
     const oldSheet = this.shadowRoot.querySelector(".sheet");
     const sheetScroll = oldSheet ? oldSheet.scrollTop : null;
+    const oldEnd = this.shadowRoot.querySelector(".cend");
+    const nearEnd = oldEnd ? oldEnd.getBoundingClientRect().top < window.innerHeight + 160 : false;
     this.shadowRoot.innerHTML = `
       <style>${THEME_CSS}${BASE_CSS}</style>
       <div class="${narrow ? "narrow" : "wide"}" lang="de">
         <div class="app ${this._style}">
           ${this._nav()}
-          <main>${this._page === "heute" ? this._heute() : this._page === "woche" ? this._woche() : this._page === "mehr" ? this._mehr() : this._page === "assistent" ? this._assistent() : this._zuhause()}</main>
+          <main class="${this._page === "assistent" ? "pa" : ""}">${this._page === "heute" ? this._heute() : this._page === "woche" ? this._woche() : this._page === "mehr" ? this._mehr() : this._page === "assistent" ? this._assistent() : this._zuhause()}</main>
           ${this._sheetHtml()}
         </div>
       </div>`;
     if (sheetScroll != null) { const sh = this.shadowRoot.querySelector(".sheet"); if (sh) sh.scrollTop = sheetScroll; }
+    const nav = narrow && this.shadowRoot.querySelector(".nav");
+    if (nav && nav.offsetHeight) this.style.setProperty("--fa-navh", nav.offsetHeight + "px");
+    if (this._page === "assistent") {
+      const ta = this.shadowRoot.querySelector("#a-text");
+      if (ta && ta.value) { ta.style.height = "auto"; ta.style.height = Math.min(140, Math.max(44, ta.scrollHeight)) + "px"; }
+      const end = this.shadowRoot.querySelector(".cend");
+      if (end && !this._sheet && (this._chatScroll || (this._chatGrew && nearEnd))) {
+        if (this._chat) this._chatScroll = false;
+        this._chatGrew = false;
+        requestAnimationFrame(() => { try { end.scrollIntoView({ block: "end" }); } catch (_) {} });
+      }
+    }
   }
 }
 

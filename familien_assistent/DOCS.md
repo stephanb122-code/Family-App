@@ -12,6 +12,12 @@ erst, wenn jemand in der App auf „Übernehmen“ tippt.
 - **ki_entity**: die AI-Task-Entität von Claude
 - **personen**: `Name=calendar.entität` je Person, z. B. `Familie=calendar.familie`
 - **ablage**: Ordner unter `/media` für die Originale
+- **stt_entity** (optional): Spracherkennung, Standard `stt.home_assistant_cloud`
+
+## Verlauf und Originale
+
+Der Chatverlauf der Familie liegt im Datenordner der App und wird nach 90 Tagen gelöscht.
+Originale (Fotos, PDFs, Mail-Anhänge) bleiben ein Jahr in der Ablage und werden dann gelöscht.
 
 
 ## Änderungen
@@ -19,3 +25,4 @@ erst, wenn jemand in der App auf „Übernehmen“ tippt.
 - **0.2.0:** Getippter oder diktierter Text aus der App; Push auch, wenn nichts gefunden wurde; einheitliche Titel (orientiert sich an den vorhandenen Kalendereinträgen)
 - **0.2.1:** Mails, die nur als HTML kommen (z. B. von GMX), werden jetzt auch gelesen
 - **0.2.2:** Mehrtägige Termine (z. B. Urlaub) als ein Eintrag von bis
+- **0.3.0:** Gemeinsamer Chatverlauf (90 Tage), Nachfragen mit Bezug auf den Verlauf, Rückfragen, regelmäßige Termine, Quelle an jedem Vorschlag, Originale ein Jahr, Spracheingabe über die Spracherkennung von Home Assistant
