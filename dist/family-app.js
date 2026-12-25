@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.19.0";
+const VERSION = "0.19.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -421,7 +421,9 @@ const BASE_CSS = `
   @media (prefers-color-scheme: dark) { .savebtn { color:#0f141b; } }
   /* Woche */
   .whead { flex-wrap:nowrap; align-items:flex-start; }
-  .whead .wht { flex:1; min-width:0; }
+  .whead .wht { flex:1; min-width:130px; }
+  .whead .sub { white-space:nowrap; }
+  .wback { border:0; background:none; padding:6px 0 0; font-size:13px; font-weight:650; color:var(--fa-accent); }
   .whead .hright { flex:none; }
   .narrow .whead h1 { font-size:26px; }
   .narrow .whead .hdiv { display:none; }
@@ -2900,11 +2902,13 @@ class FamilyAppPanel extends HTMLElement {
     const range = from.getMonth() === to.getMonth() ? `${from.getDate()}.–${to.getDate()}. ${mon(to)}` : `${from.getDate()}. ${mon(from)} – ${to.getDate()}. ${mon(to)}`;
     const title = this._weekTitle(start);
     const sub = /^KW/.test(title) ? range : `${range} · KW ${this._kw(start)}`;
-    const head = `<header class="hhead whead"><div class="wht"><h1>${esc(title)}</h1><div class="sub">${esc(sub)}</div></div>
+    const narrow = this._isNarrow(), back = (this._weekOffset || 0) !== 0;
+    const head = `<header class="hhead whead"><div class="wht"><h1>${esc(title)}</h1><div class="sub">${esc(sub)}</div>
+          ${back && narrow ? '<button class="wback" data-act="week" data-d="0">‹ Zur aktuellen Woche</button>' : ""}</div>
         <div class="hright">
           <button class="hcircles" data-act="hfilter" aria-label="${fp ? "Filter: " + esc(fp.name) + " – ändern" : "Personen filtern"}">${circles}</button>
           <span class="hdiv"></span>
-          ${(this._weekOffset || 0) === 0 ? "" : '<button class="todaybtn" data-act="week" data-d="0">Aktuell</button>'}
+          ${back && !narrow ? '<button class="todaybtn" data-act="week" data-d="0">Aktuell</button>' : ""}
           <button class="arrow" data-act="week" data-d="-1" aria-label="Vorherige Woche">‹</button>
           <button class="arrow" data-act="week" data-d="1" aria-label="Nächste Woche">›</button>
         </div></header>`;

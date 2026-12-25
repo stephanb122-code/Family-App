@@ -114,6 +114,8 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - „In Kalender übernehmen“ (nur Eltern): wöchentliche Serien im Kalender „Stundenplan <Name>“ bis zum Tag vor den Sommerferien; ein alter Plan endet am Tag davor
 - Braucht den Familien-Assistenten ab 0.4.0 (merkt sich Klingelzeiten und A-Woche)
 
+**0.19.1** – Handy: „Zur aktuellen Woche“ unter dem Datum statt neben den Pfeilen (Kopfzeile bricht nicht mehr um).
+
 **0.19.0 – Neue Seite „Woche“**
 - Tage als eigene Karten (heute farbig hervorgehoben), Datum kompakt: „Diese Woche“ · „21.–27. Dez · KW 52“.
 - Personenfilter wie auf „Heute“; der Stundenplan erscheint nur, wenn genau ein Kind gewählt ist.
