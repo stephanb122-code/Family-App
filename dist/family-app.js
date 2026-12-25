@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.18.0";
+const VERSION = "0.19.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -420,28 +420,58 @@ const BASE_CSS = `
   .savebtn { border:0; border-radius:14px; padding:12px; font-size:16px; font-weight:700; background:var(--fa-accent); color:#fff; }
   @media (prefers-color-scheme: dark) { .savebtn { color:#0f141b; } }
   /* Woche */
-  .legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--fa-mute); margin:4px 0 14px; }
-  .legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle; }
-  .wgrid { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:18px; align-items:start; }
-  .narrow .wgrid { grid-template-columns:minmax(0,1fr); }
-  .narrow .wgrid aside { order:-1; }
-  .week { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:8px; align-items:start; }
-  .narrow .week { grid-template-columns:minmax(0,1fr); }
-  .wday { background:var(--fa-card); border-radius:12px; padding:8px; display:flex; flex-direction:column; gap:5px; min-height:90px; border:2px solid transparent; }
-  .narrow .wday { min-height:0; }
-  .wday.today { border-color:var(--fa-accent); }
-  .wday.gap { border-color:#c0392b; }
-  .wd { font-size:12px; font-weight:700; margin-bottom:2px; }
-  .wev { border-radius:7px; padding:4px 6px; font-size:11px; line-height:1.3;
-    background:color-mix(in srgb, var(--pc) 16%, var(--fa-card)); color:var(--fa-ink); display:flex; flex-direction:column; }
-  .narrow .wev { flex-direction:row; gap:8px; font-size:13px; }
-  .wev b { font-weight:600; }
-  .wev span { color:var(--fa-mute); }
-  .wev.nannyev { background:color-mix(in srgb, var(--pc) 22%, var(--fa-card)); border-left:3px solid var(--pc); }
-  .wev.missing { background:#fbe4e1; color:#b3261e; font-weight:600; }
-  @media (prefers-color-scheme: dark) { .wev.missing { background:#3d1f1d; color:#f2b8b5; } }
-  .wev b, .wev span { overflow-wrap:anywhere; hyphens:auto; -webkit-hyphens:auto; }
-  @media (max-width: 1100px) { .wide .wgrid { grid-template-columns:minmax(0,1fr); } .wide .wgrid aside { order:-1; } .wide .todos { flex-direction:row; flex-wrap:wrap; } .wide .todo { flex:1 1 220px; } }
+  .whead { flex-wrap:nowrap; align-items:flex-start; }
+  .whead .wht { flex:1; min-width:0; }
+  .whead .hright { flex:none; }
+  .narrow .whead h1 { font-size:26px; }
+  .narrow .whead .hdiv { display:none; }
+  .wbans { display:flex; flex-direction:column; gap:8px; margin-bottom:14px; }
+  .wban { border:0; background:var(--fa-card); border-radius:14px; padding:10px 14px; display:flex; align-items:center; gap:10px; text-align:left; color:inherit; box-shadow:inset 4px 0 0 var(--pc); }
+  .wban b { font-size:14px; font-weight:650; flex:1; min-width:0; }
+  .wban span { font-size:12px; color:var(--fa-mute); }
+  .wlist { display:flex; flex-direction:column; gap:12px; }
+  .wcard { background:var(--fa-card); border-radius:18px; overflow:hidden; }
+  .wcard.past { opacity:.6; }
+  .wch { display:flex; align-items:center; gap:12px; padding:9px 14px; background:color-mix(in srgb, var(--fa-accent) 9%, var(--fa-card)); }
+  .wcard.today .wch { background:var(--fa-accent); color:#fff; }
+  .wbadge { display:flex; flex-direction:column; align-items:center; width:30px; line-height:1; }
+  .wbadge small { font-size:10px; font-weight:700; letter-spacing:.4px; opacity:.75; }
+  .wbadge b { font-size:20px; font-weight:750; }
+  .wname { flex:1; font-size:14px; font-weight:650; min-width:0; }
+  .wopen { border:0; border-radius:12px; padding:5px 11px; font-size:12px; font-weight:650; background:#fff1dc; color:#8a4b00; white-space:nowrap; }
+  .wcard .hev:first-child, .wcard .wnote:first-child { border-top:0; }
+  .wnote { padding:11px 14px; font-size:13px; color:var(--fa-mute); border-top:1px solid var(--fa-line); }
+  .hev.wles { min-height:40px; padding:6px 14px; }
+  .hev.wles .ht { font-size:12px; font-weight:500; color:var(--fa-mute); }
+  .hev.wles .ht small { display:none; }
+  .hev.wles .t { font-size:14px; color:var(--fa-mute); }
+  .wtag { font-size:11px; color:var(--fa-mute); }
+  .wg { display:grid; grid-template-columns:44px repeat(7, minmax(0,1fr)); column-gap:0; }
+  .wgh { text-align:center; padding:6px 0; border-radius:12px; margin:0 3px; line-height:1.1; }
+  .wgh small { display:block; font-size:10px; font-weight:700; letter-spacing:.4px; color:var(--fa-mute); }
+  .wgh b { font-size:18px; font-weight:750; }
+  .wgh.today { background:var(--fa-accent); color:#fff; } .wgh.today small { color:#fff; opacity:.8; }
+  .wgh.past { opacity:.55; }
+  .wlane { display:flex; flex-direction:column; gap:3px; padding:6px 3px 8px; min-width:0; }
+  .wad { border:0; border-radius:6px; padding:3px 6px; font-size:11px; font-weight:650; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    background:color-mix(in srgb, var(--pc) 18%, var(--fa-card)); color:var(--fa-ink); }
+  .wad.full { background:var(--pc); color:#fff; }
+  .wad.note { background:transparent; border:1px dashed var(--fa-line); color:var(--fa-mute); }
+  .wlane .wopen { border-radius:6px; padding:3px 6px; font-size:11px; text-align:left; }
+  .wtimes { position:relative; }
+  .wtimes span { position:absolute; right:6px; transform:translateY(-50%); font-size:10px; color:var(--fa-mute); font-variant-numeric:tabular-nums; }
+  .wcol { position:relative; border-left:1px solid var(--fa-line);
+    background:repeating-linear-gradient(to bottom, var(--fa-line) 0, var(--fa-line) 1px, transparent 1px, transparent var(--ph)); }
+  .wblk { position:absolute; border:0; border-radius:7px; padding:3px 6px; text-align:left; overflow:hidden; display:flex; flex-direction:column; gap:1px;
+    background:var(--fa-card); color:var(--fa-ink); box-shadow:inset 3px 0 0 var(--pc), 0 1px 3px rgba(20,30,50,.12); }
+  .wblk b { font-size:12px; font-weight:650; line-height:1.2; overflow-wrap:anywhere; }
+  .wblk span { font-size:10px; color:var(--fa-mute); }
+  .wblk.sm { flex-direction:row; align-items:center; }
+  .wblk.les { background:color-mix(in srgb, var(--fa-mute) 12%, var(--fa-card)); box-shadow:none; }
+  .wblk.les b { font-weight:500; color:var(--fa-mute); }
+  .wcov { position:absolute; right:1px; width:4px; border-radius:2px; opacity:.55; }
+  .wnow { position:absolute; left:0; right:0; height:2px; background:#d64545; }
+  @media (prefers-color-scheme: dark) { .wopen { background:#3d2c12; color:#f4c98a; } .wcard.today .wch, .wgh.today, .wgh.today small { color:#0f141b; } .wad.full { color:#0f141b; } }
   .wev.holiday { background:transparent; border:1px dashed var(--fa-line); color:var(--fa-mute); font-weight:600; }
   .pickbtn.none { --pc: var(--fa-mute); border-style:dashed; }
   .wfree { font-size:11px; color:var(--fa-mute); }
@@ -846,8 +876,9 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "bookcancel") this._closeForm();
     else if (act === "booksave") this._saveBooking();
     else if (act === "bookdel") this._deleteBooking(el.dataset.uid);
-    else if (act === "nonanny") this._addNone(Number(el.dataset.off));
-    else if (act === "addnanny") this._addNanny(Number(el.dataset.off), el.dataset.name);
+    else if (act === "nonanny") { this._sheet = null; this._queue(); this._addNone(Number(el.dataset.off)); }
+    else if (act === "addnanny") { this._sheet = null; this._queue(); this._addNanny(Number(el.dataset.off), el.dataset.name); }
+    else if (act === "wnanny") { this._sheet = { kind: "wnanny", off: Number(el.dataset.off) }; this._queue(); }
     else if (act === "filter") { this._filter = el.dataset.f; this._queue(); }
   }
 
@@ -953,6 +984,7 @@ class FamilyAppPanel extends HTMLElement {
     if (this._sheet.kind === "evd") return this._evDetailSheet();
     if (this._sheet.kind === "src") return this._srcSheet();
     if (this._sheet.kind === "hfilter") return this._hFilterSheet();
+    if (this._sheet.kind === "wnanny") return this._wNannySheet();
     if (this._sheet.kind === "evnew") return this._evNewSheet();
     if (this._sheet.kind === "ttplan") return this._ttPlanSheet();
     if (this._sheet.kind === "who") return this._whoSheet();
@@ -2696,28 +2728,62 @@ class FamilyAppPanel extends HTMLElement {
   }
 
   /* ---------- Seite „Woche“ ---------- */
-  // Montag der angezeigten Woche als Tages-Offset zu heute. Ab Samstag zeigt die App die nächste Woche (Planung am Wochenende).
+  // Montag der angezeigten Woche als Tages-Offset zu heute
   _weekStart() {
     const dow = (new Date().getDay() + 6) % 7;          // Mo = 0 … So = 6
-    const base = dow >= 5 ? 7 - dow : -dow;
-    return base + 7 * (this._weekOffset || 0);
+    return -dow + 7 * (this._weekOffset || 0);
   }
 
   _loadWeek(force) { return this._loadEvents(force, this._weekStart(), 8); }
 
+  _kw(start) {
+    const d = this._dayBounds(start);
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + 3));
+    const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+    return 1 + Math.round(((t - y) / 864e5 - 3 + ((y.getUTCDay() + 6) % 7)) / 7);
+  }
+
   _weekTitle(start) {
     const dow = (new Date().getDay() + 6) % 7;
-    const thisMonday = -dow;
-    const diff = Math.round((start - thisMonday) / 7);
+    const diff = Math.round((start + dow) / 7);
     if (diff === 0) return "Diese Woche";
     if (diff === 1) return "Nächste Woche";
     if (diff === -1) return "Letzte Woche";
-    const d = this._dayBounds(start);
-    // Kalenderwoche nach ISO
-    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + 3));
-    const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
-    const kw = 1 + Math.round(((t - y) / 864e5 - 3 + ((y.getUTCDay() + 6) % 7)) / 7);
-    return `KW ${kw}`;
+    if (diff > 1 && diff <= 8) return `In ${diff} Wochen`;
+    return `KW ${this._kw(start)}`;
+  }
+
+  // Ferien der nächsten Wochen (für den Hinweis oben), stündlich neu
+  async _loadFerien() {
+    const cal = this._familyCal();
+    if (!cal || !this._hass || !this._hass.callApi || this._ferBusy) return;
+    if (this._ferAt && Date.now() - this._ferAt < 3600e3) return;
+    this._ferBusy = true; this._ferAt = Date.now();
+    const re = new RegExp(this._tCfg().school_free || "ferien", "i");
+    const fam = this._people().find((p) => p.calendar === cal);
+    try {
+      const from = this._dayBounds(0), to = this._dayBounds(120);
+      const evs = await this._hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
+      this._ferien = (evs || []).filter((e) => e.start && e.start.date && re.test(e.summary || ""))
+        .map((ev) => ({ ev, t: this._evTimes(ev), title: String(ev.summary || ""), person: fam, owner: fam, cal }))
+        .sort((x, y) => x.t.s - y.t.s);
+    } catch (err) { console.warn("Family App: Ferien nicht geladen", err); }
+    this._ferBusy = false;
+    this._queue();
+  }
+
+  _wNannySheet() {
+    const off = this._sheet.off;
+    const names = Object.keys((this._cfg().nanny || {}).colors || {});
+    const [a, b] = this._nannyTime();
+    const label = this._dayBounds(off).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+    const canAdd = !!this._familyCal();
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Nanny wählen">
+      <div class="sheet-head"><h3>Nanny für ${esc(label)}</h3><button class="close" data-act="close">Schließen</button></div>
+      <div class="s" style="margin:0 0 10px;color:var(--fa-mute);font-size:13px">${esc(a)}–${esc(b)} Uhr</div>
+      ${canAdd ? `<div class="list">${names.map((nm) => `<button class="row hfrow" data-act="addnanny" data-off="${off}" data-name="${esc(nm)}"><span class="hdot" style="background:${esc(this._nannyColor(nm))}">${esc(nm[0] || "N")}</span><span class="t"><span class="n">${esc(nm)}</span></span></button>`).join("")}
+        <button class="row hfrow" data-act="nonanny" data-off="${off}"><span class="hdot" style="background:var(--fa-mute)">–</span><span class="t"><span class="n">${esc(this._noneLabel())}</span></span></button></div>`
+        : '<div class="hint">Kein Familienkalender verbunden.</div>'}</div></div>`;
   }
 
   _nannyDays() {
@@ -2760,77 +2826,185 @@ class FamilyAppPanel extends HTMLElement {
   _woche() {
     const start = this._weekStart();
     if (!this._loadedDays[this._dayKey(start)]) this._loadWeek();
+    this._loadFerien();
     const people = this._people();
-    const legend = people.filter((p) => p.calendar || p.family);
-    const nannyCfg = this._cfg().nanny || {};
-    const nannyNames = Object.keys(nannyCfg.colors || {});
+    const now = new Date();
+    const todayKey = this._dayKey(0);
+    const loading = !this._loadedDays[this._dayKey(start)] || this._evLoading > 0;
+    const f = this._filter || "alle";
+    const fp = f !== "alle" && people.find((p) => p.name === f);
+    const match = (owner) => f === "alle" || (owner && owner.name === f);
+    const circles = fp ? `${this._dot(fp)}<span class="hfx">×</span>` : people.filter((p) => !p.family).sort((a, b) => String(this._ini(a)).length - String(this._ini(b)).length).map((p) => this._dot(p, "ov")).join("");
+    const tt = fp ? this._ttCals().find((x) => x.person && x.person.name === fp.name) : null;
+    const needDays = this._nannyDays();
+    const hol = this._cfg().holidays;
     const reminderRules = (this._cfg().reminders || []).map((r) => String(r.match || "").toLowerCase()).filter(Boolean);
     const house = this._cfg().household_color || "#8a6a3a";
-    const needDays = this._nannyDays();
-    const todayKey = this._dayKey(0);
-    const loading = !this._loadedDays[this._dayKey(start)];
-    const open = [];
-
-    const cols = [];
-    for (let i = 0; i < 7; i++) {
-      const off = start + i;
+    const wkFrom = this._dayBounds(start), wkTo = this._dayBounds(start + 7);
+    const isMulti = (i) => i.t.allDay && (i.t.e - i.t.s) > 864e5 + 3600e3;
+    const banners = [], bannerSeen = new Set();
+    const days = [];
+    for (let k = 0; k < 7; k++) {
+      const off = start + k;
       const d = this._dayBounds(off);
       const col = this._collect(off);
-      const items = [];
-      col.nannies.forEach((n) => {
-        const nm = this._nannyName(n.title);
-        items.push({ s: n.t.s, html: `<div class="wev nannyev evbtn" data-act="evopen" data-k="${this._evKey(n)}" style="--pc:${esc(this._nannyColor(nm))}"><b>${esc(nm || n.title)}</b><span>${this._fmtRange(n.t)}</span></div>` });
-      });
-      Object.keys(col.byPerson).forEach((name) => {
-        const p = people.find((q) => q.name === name);
-        col.byPerson[name].forEach((i2) => {
-          const isHouse = reminderRules.some((m) => i2.title.toLowerCase().includes(m));
-          const c = isHouse ? house : (p ? p.color : "var(--fa-accent)");
-          items.push({ s: i2.t.s, html: `<div class="wev evbtn" data-act="evopen" data-k="${this._evKey(i2)}" style="--pc:${esc(c)}"><span>${i2.t.allDay ? "" : this._fmtTime(i2.t.s)}</span><b>${esc(i2.title)}</b></div>` });
-        });
-      });
-      if (col.none.length) items.push({ s: -1, html: `<div class="wev holiday">${esc(this._noneLabel())}</div>` });
-      items.sort((a, b) => a.s - b.s);
       const wd = ((d.getDay() + 6) % 7) + 1;
-      // Feiertage aus dem Feiertagskalender: dort wird keine Betreuung angemahnt
-      const hol = this._cfg().holidays;
       const holiday = hol ? (this._events[hol] || []).find((ev) => this._onDay(this._evTimes(ev), d)) : null;
-      if (holiday) items.unshift({ s: 0, html: `<div class="wev holiday">${esc(holiday.summary || "Feiertag")}</div>` });
-      const missing = !holiday && !col.none.length && off >= 0 && needDays.includes(wd) && !col.nannies.length && !loading;   // vergangene Tage nicht mehr anmahnen
-      if (missing) {
-        open.push({ off, day: d.toLocaleDateString("de-DE", { weekday: "long" }) });
+      const items = [];
+      for (const i of col.all) {
+        if (col.none.includes(i)) continue;
+        const nanny = col.nannies.includes(i);
+        if (isMulti(i) && !(match(i.owner) || (i.owner && i.owner.family))) continue;
+        if (!isMulti(i) && !nanny && !(match(i.owner) || (i.owner && i.owner.family && f === "alle"))) continue;
+        if (isMulti(i)) {
+          const key = this._evKey(i);
+          if (!bannerSeen.has(key)) { bannerSeen.add(key); banners.push({ i, cur: true }); }
+          continue;
+        }
+        let o = i.owner || {};
+        if (nanny) o = { name: i.title, color: this._nannyColor(this._nannyName(i.title)), ini: (this._nannyName(i.title)[0] || "N").toUpperCase() };
+        else if (reminderRules.some((m) => i.title.toLowerCase().includes(m))) o = Object.assign({}, o, { color: house });
+        items.push({ i, o, nanny });
       }
-      const isToday = this._dayKey(off) === todayKey;
-      cols.push(`<div class="wday ${isToday ? "today" : ""} ${missing ? "gap" : ""}">
-        <div class="wd">${esc(d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", ""))} ${d.getDate()}.</div>
-        ${missing ? '<div class="wev missing">Nanny offen</div>' : ""}
-        ${items.map((x) => x.html).join("") || (missing ? "" : '<div class="wfree">frei</div>')}
-      </div>`);
+      if (tt && !this._noSchool(off, col)) {
+        const seenL = new Set();
+        for (const l of this._lessons(off)) {
+          const lk = (l.ev.uid || l.title) + "|" + l.t.s.getTime();
+          if (l.cal === tt.id && !seenL.has(lk)) { seenL.add(lk); items.push({ i: l, o: { color: "var(--fa-mute)" }, lesson: true }); }
+        }
+      }
+      items.sort((a, b) => (a.i.t.allDay === b.i.t.allDay ? a.i.t.s - b.i.t.s : a.i.t.allDay ? -1 : 1));
+      const missing = !holiday && !col.none.length && !col.nannies.length && !loading && needDays.includes(wd) && off >= 0 && off < 14;
+      days.push({ off, d, items, holiday, none: col.none.length > 0, nannies: col.nannies, missing, today: this._dayKey(off) === todayKey, past: off < 0 });
     }
+    // nächste Ferien (nur wenn diese Woche keine laufen)
+    const ferRe = new RegExp(this._tCfg().school_free || "ferien", "i");
+    if (!banners.some((b) => ferRe.test(b.i.title))) {
+      const nx = (this._ferien || []).find((x) => x.t.s >= wkTo);
+      if (nx && (nx.t.s - wkTo) < 42 * 864e5) banners.push({ i: nx, cur: false });
+    }
+    const fd = (x) => x.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(/(\d+)/, "$1.");
+    const bannerHtml = banners.map((b) => {
+      const t = b.i.t, last = new Date(t.e); last.setDate(last.getDate() - 1);
+      let when;
+      if (!b.cur) {
+        const wks = Math.round((t.s - this._dayBounds(0)) / (7 * 864e5));
+        when = `ab ${fd(t.s)} · ${wks <= 1 ? "nächste Woche" : "in " + wks + " Wochen"}`;
+      } else when = t.s < wkFrom ? `bis ${fd(last)}` : `${fd(t.s)} – ${fd(last)}`;
+      const c = (b.i.owner && b.i.owner.color) || "var(--fa-accent)";
+      return `<button class="wban" data-act="evopen" data-k="${this._evKey(b.i)}" style="--pc:${esc(c)}"><b>${esc(this._plainTitle(b.i))}</b><span>${esc(when)}</span></button>`;
+    }).join("");
 
     const from = this._dayBounds(start), to = this._dayBounds(start + 6);
-    const range = `${from.toLocaleDateString("de-DE", { weekday: "long", day: "numeric" })}. bis ${to.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}`.replace("..", ".");
-    const canAdd = !!this._familyCal() && nannyNames.length;
-    const openHtml = open.length
-      ? open.map((o) => `<div class="todo"><div class="n">${esc(o.day)}: Betreuung fehlt</div>
-          ${canAdd ? `<div class="pick">${nannyNames.map((nm) => `<button class="pickbtn" style="--pc:${esc(this._nannyColor(nm))}" data-act="addnanny" data-off="${o.off}" data-name="${esc(nm)}">${esc(nm)}</button>`).join("")}<button class="pickbtn none" data-act="nonanny" data-off="${o.off}">Keine</button></div>` : ""}</div>`).join("")
-      : (loading ? "" : '<div class="todo ok"><div class="n">Alles geplant</div><div class="s">Jeder Tag hat eine Betreuung.</div></div>');
-
-    return `
-      <header class="dayhead"><div><div class="datehead">${esc(range)}</div><h1>${esc(this._weekTitle(start))}</h1></div>
-        <div class="daynav">
+    const mon = (x) => x.toLocaleDateString("de-DE", { month: "short" }).replace(".", "");
+    const range = from.getMonth() === to.getMonth() ? `${from.getDate()}.–${to.getDate()}. ${mon(to)}` : `${from.getDate()}. ${mon(from)} – ${to.getDate()}. ${mon(to)}`;
+    const title = this._weekTitle(start);
+    const sub = /^KW/.test(title) ? range : `${range} · KW ${this._kw(start)}`;
+    const head = `<header class="hhead whead"><div class="wht"><h1>${esc(title)}</h1><div class="sub">${esc(sub)}</div></div>
+        <div class="hright">
+          <button class="hcircles" data-act="hfilter" aria-label="${fp ? "Filter: " + esc(fp.name) + " – ändern" : "Personen filtern"}">${circles}</button>
+          <span class="hdiv"></span>
           ${(this._weekOffset || 0) === 0 ? "" : '<button class="todaybtn" data-act="week" data-d="0">Aktuell</button>'}
           <button class="arrow" data-act="week" data-d="-1" aria-label="Vorherige Woche">‹</button>
           <button class="arrow" data-act="week" data-d="1" aria-label="Nächste Woche">›</button>
-        </div></header>
-      <div class="legend">${legend.map((p) => `<span><i style="background:${esc(p.color)}"></i>${esc(p.name)}</span>`).join("")}<span><i style="background:${esc(house)}"></i>Haushalt</span></div>
-      <div class="wgrid">
-        <div class="week">${cols.join("")}</div>
-        <aside><h2>Zu klären${open.length ? " · " + open.length : ""}</h2><div class="todos">${openHtml}</div></aside>
-      </div>
-      ${loading ? '<div class="empty">Lädt …</div>' : ""}
+        </div></header>`;
+    const chip = (x, short) => `<button class="wopen" data-act="wnanny" data-off="${x.off}">${short ? "Nanny offen" : "Nanny offen · wählen"}</button>`;
+    const wdShort = (x) => x.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "").toUpperCase();
+    const body = this._gridMode() ? this._wGrid(days, chip, wdShort, now) : days.map((x) => {
+      const name = x.d.toLocaleDateString("de-DE", { weekday: "long" }) + (x.today ? " · heute" : "");
+      let rows = "";
+      if (x.holiday) rows += `<div class="wnote">${esc(x.holiday.summary || "Feiertag")}</div>`;
+      if (x.none && !x.nannies.length) rows += `<div class="wnote">${esc(this._noneLabel())}</div>`;
+      for (const it of x.items) {
+        const i = it.i;
+        const timeCol = i.t.allDay ? `<span class="ht all">ganzer Tag</span>` : `<span class="ht">${this._fmtTime(i.t.s)}<small>${this._fmtTime(i.t.e)}</small></span>`;
+        if (it.lesson) { rows += `<button class="hev wles" data-act="evopen" data-k="${this._evKey(i)}">${timeCol}<span class="t"><span>${esc(i.title)}</span></span><span class="wtag">Schule</span></button>`; continue; }
+        const subs = [];
+        const loc = this._evLoc(i.ev); if (loc) subs.push(esc(loc));
+        const pk = this._evPack(i.ev); if (pk) subs.push(esc(pk));
+        rows += `<button class="hev" data-act="evopen" data-k="${this._evKey(i)}">${timeCol}<span class="hbar" style="background:${esc(it.o.color || "var(--fa-accent)")}"></span>
+          <span class="t"><b>${esc(it.nanny ? i.title : this._plainTitle(i))}</b>${subs.length ? `<span class="s">${subs.join(" · ")}</span>` : ""}</span>${this._dot(it.o)}</button>`;
+      }
+      if (!rows) rows = `<div class="wnote">frei</div>`;
+      return `<section class="wcard ${x.today ? "today" : ""} ${x.past ? "past" : ""}">
+        <div class="wch"><span class="wbadge"><small>${esc(wdShort(x.d))}</small><b>${x.d.getDate()}</b></span><span class="wname">${esc(name)}</span>${x.missing ? chip(x) : ""}</div>
+        <div class="wrows">${rows}</div></section>`;
+    }).join("");
+
+    return `<div class="hpage">${head}
+      ${bannerHtml ? `<div class="wbans">${bannerHtml}</div>` : ""}
+      ${loading && !days.some((x) => x.items.length) ? '<div class="empty">Lädt …</div>' : `<div class="wlist">${body}</div>`}
       ${this._evError ? `<div class="err">${esc(this._evError)}</div>` : ""}
-      <div class="ver">Family App ${VERSION}</div>`;
+      <div class="ver">Family App ${VERSION}</div></div>
+      <button class="hfab" data-act="evnew" aria-label="Neuer Termin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
+  }
+
+  // Zeitraster nur im Querformat auf breiten Bildschirmen (Tablet quer)
+  _gridMode() {
+    if (!this._mqGrid) {
+      this._mqGrid = window.matchMedia("(orientation: landscape) and (min-width: 960px)");
+      const h = () => this._queue();
+      this._mqGrid.addEventListener ? this._mqGrid.addEventListener("change", h) : this._mqGrid.addListener(h);
+    }
+    return this._mqGrid.matches && !this._isNarrow();
+  }
+
+  _wGrid(days, chip, wdShort, now) {
+    const hrs = (d) => d.getHours() + d.getMinutes() / 60;
+    let H0 = 8, H1 = 20;
+    for (const x of days) for (const it of x.items.concat(x.nannies.map((n) => ({ i: n })))) {
+      const t = it.i.t; if (t.allDay) continue;
+      const a = this._ymd(t.s) === this._ymd(x.d) ? hrs(t.s) : 0, b = this._ymd(t.e) === this._ymd(x.d) ? hrs(t.e) : 24;
+      H0 = Math.min(H0, Math.floor(a)); H1 = Math.max(H1, Math.ceil(b));
+    }
+    const ph = 46, H = (H1 - H0) * ph;
+    const heads = days.map((x) => `<div class="wgh ${x.today ? "today" : ""} ${x.past ? "past" : ""}"><small>${esc(wdShort(x.d))}</small><b>${x.d.getDate()}</b></div>`).join("");
+    const lanes = days.map((x) => {
+      let h = "";
+      if (x.holiday) h += `<div class="wad note">${esc(x.holiday.summary || "Feiertag")}</div>`;
+      if (x.none && !x.nannies.length) h += `<div class="wad note">${esc(this._noneLabel())}</div>`;
+      for (const n of x.nannies) h += `<button class="wad" data-act="evopen" data-k="${this._evKey(n)}" style="--pc:${esc(this._nannyColor(this._nannyName(n.title)))}">${esc(this._nannyName(n.title) || n.title)} ${n.t.allDay ? "" : this._fmtTime(n.t.s).slice(0, 2).replace(/^0/, "") + "–" + this._fmtTime(n.t.e).slice(0, 2).replace(/^0/, "")}</button>`;
+      if (x.missing) h += chip(x, true);
+      for (const it of x.items) if (it.i.t.allDay && !it.nanny) h += `<button class="wad full" data-act="evopen" data-k="${this._evKey(it.i)}" style="--pc:${esc(it.o.color || "var(--fa-accent)")}">${esc(this._plainTitle(it.i))}</button>`;
+      return `<div class="wlane">${h}</div>`;
+    }).join("");
+    const cols = days.map((x) => {
+      const evs = x.items.filter((it) => !it.i.t.allDay && !it.nanny).map((it) => {
+        const t = it.i.t;
+        const a = Math.max(H0, this._ymd(t.s) === this._ymd(x.d) ? hrs(t.s) : 0), b = Math.min(H1, this._ymd(t.e) === this._ymd(x.d) ? hrs(t.e) : 24);
+        return { it, a, b: Math.max(b, a + 0.5) };
+      }).sort((p, q) => p.a - q.a || q.b - p.b);
+      // Überschneidungen nebeneinander
+      let cluster = [], ends = [], cEnd = -1;
+      const flush = () => { cluster.forEach((e) => { e.n = ends.length; }); cluster = []; ends = []; };
+      for (const e of evs) {
+        if (e.a >= cEnd) { flush(); cEnd = -1; }
+        let lane = ends.findIndex((v) => v <= e.a);
+        if (lane < 0) { lane = ends.length; ends.push(e.b); } else ends[lane] = e.b;
+        e.lane = lane; cluster.push(e); cEnd = Math.max(cEnd, e.b);
+      }
+      flush();
+      let h = evs.map((e) => {
+        const i = e.it.i, top = (e.a - H0) * ph, hgt = (e.b - e.a) * ph - 3;
+        const w = 100 / e.n, sm = hgt < 34;
+        const who = e.it.lesson ? "Schule" : (e.it.o && e.it.o.name && !e.it.o.family ? e.it.o.name : "");
+        return `<button class="wblk ${e.it.lesson ? "les" : ""} ${sm ? "sm" : ""}" data-act="evopen" data-k="${this._evKey(i)}" style="top:${top}px;height:${hgt}px;left:calc(${e.lane * w}% + 2px);width:calc(${w}% - 9px);--pc:${esc(e.it.o.color || "var(--fa-accent)")}">
+          <b>${esc(e.it.lesson ? i.title : this._plainTitle(i))}</b>${sm ? "" : `<span>${this._fmtTime(i.t.s)}${who ? " · " + esc(who) : ""}</span>`}</button>`;
+      }).join("");
+      for (const n of x.nannies) {
+        if (n.t.allDay) continue;
+        const a = Math.max(H0, hrs(n.t.s)), b = Math.min(H1, this._ymd(n.t.e) === this._ymd(x.d) ? hrs(n.t.e) : H1);
+        h += `<span class="wcov" style="top:${(a - H0) * ph}px;height:${(b - a) * ph}px;background:${esc(this._nannyColor(this._nannyName(n.title)))}"></span>`;
+      }
+      if (x.today && hrs(now) >= H0 && hrs(now) <= H1) h += `<span class="wnow" style="top:${(hrs(now) - H0) * ph}px"></span>`;
+      return `<div class="wcol ${x.today ? "today" : ""}" style="height:${H}px">${h}</div>`;
+    }).join("");
+    let times = "";
+    for (let hh = H0; hh <= H1; hh++) times += `<span style="top:${(hh - H0) * ph}px">${hh}:00</span>`;
+    return `<div class="wg" style="--ph:${ph}px">
+      <div></div>${heads}
+      <div></div>${lanes}
+      <div class="wtimes" style="height:${H}px">${times}</div>${cols}</div>`;
   }
 
   _goDay(delta) {
@@ -3429,7 +3603,7 @@ class FamilyAppPanel extends HTMLElement {
 
   _evNewSheet() {
     const names = this._people().map((p) => p.name);
-    const d = this._ymd(this._dayBounds(this._dayOffset));
+    const d = this._ymd(this._dayBounds(this._page === "woche" ? Math.max(0, this._weekStart()) : this._dayOffset));
     const pre = this._filter && this._filter !== "alle" ? this._filter : (names.find((n) => (this._people().find((p) => p.name === n) || {}).family) || names[0]);
     return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neuer Termin">
       <div class="sheet-head"><h3>Neuer Termin</h3><button class="close" data-act="vcancel">Abbrechen</button></div>

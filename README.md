@@ -114,6 +114,13 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - „In Kalender übernehmen“ (nur Eltern): wöchentliche Serien im Kalender „Stundenplan <Name>“ bis zum Tag vor den Sommerferien; ein alter Plan endet am Tag davor
 - Braucht den Familien-Assistenten ab 0.4.0 (merkt sich Klingelzeiten und A-Woche)
 
+**0.19.0 – Neue Seite „Woche“**
+- Tage als eigene Karten (heute farbig hervorgehoben), Datum kompakt: „Diese Woche“ · „21.–27. Dez · KW 52“.
+- Personenfilter wie auf „Heute“; der Stundenplan erscheint nur, wenn genau ein Kind gewählt ist.
+- Mehrtägige ganztägige Termine (Ferien, Urlaub) einmal oben als Hinweis, dazu die nächsten Ferien (bis 6 Wochen voraus).
+- „Nanny offen · wählen“ direkt im Tag, nur für die nächsten 14 Tage; kein Kasten „Zu klären“ und kein roter Rand mehr.
+- Im Querformat auf breiten Bildschirmen (Tablet quer): Zeitraster mit Zeile für ganztägige Termine und Betreuung.
+
 **0.18.0 – Stundenplan nur in Schulzeiten**
 - Beim Übernehmen „Gilt ab / bis“ wählen (bis = Tag vor den Sommerferien)
 - Serien je Schulabschnitt: Ferien, unterrichtsfreie Tage und Feiertage des Bundeslands (`today.state`, Standard Berlin) bleiben frei
@@ -134,7 +141,7 @@ nanny:
   prefix: Nanny
   colors: { Anna: "#5e4a9c" }
   days: [1, 2, 3, 4, 5]          # Wochentage mit Betreuung (1 = Montag)
-  default_time: "13:00-18:00"    # Zeit beim Eintragen aus „Zu klären“
+  default_time: "13:00-18:00"    # Zeit beim Eintragen über „Nanny offen“
   none_label: Keine Nanny        # ganztägiger Termin: an diesem Tag keine Betreuung nötig
 reminders:
   - { match: Putzfrau, text: Bargeld bereitlegen, icon: "💶" }
