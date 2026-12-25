@@ -109,6 +109,11 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - 0.16.2: beim Laden „Lädt …“ statt kurz „keine Termine“
 - 0.16.1: Seitenleiste auf iPad/Computer steht beim Scrollen fest
 
+**0.17.0 – Stundenplan aus dem Chat**
+- Foto/PDF eines Stundenplans im Assistenten → Stundenplan-Karte (Mo–Fr, Doppelstunden zusammengefasst, A/B-Wochen)
+- „In Kalender übernehmen“ (nur Eltern): wöchentliche Serien im Kalender „Stundenplan <Name>“ bis zum Tag vor den Sommerferien; ein alter Plan endet am Tag davor
+- Braucht den Familien-Assistenten ab 0.4.0 (merkt sich Klingelzeiten und A-Woche)
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:

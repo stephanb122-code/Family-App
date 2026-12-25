@@ -29,11 +29,12 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
 QUELLEN_FILE = "/data/quellen.json"
+SCHULE_FILE = "/data/schule.json"
 VERLAUF_TAGE = 90
 QUELLEN_TAGE = 365
 MAX_AUDIO = 5 * 1024 * 1024
@@ -115,6 +116,7 @@ class Assistent:
         self._titel_cache = (0, [])
         self.verlauf = load_json(VERLAUF_FILE, {"nachrichten": []})
         self.quellen = load_json(QUELLEN_FILE, {})
+        self.schule = load_json(SCHULE_FILE, {"klingel": {}, "a_woche": None})
         self.stand = jetzt()
 
     # ---------- Home Assistant ----------
@@ -220,6 +222,9 @@ class Assistent:
             for v in m.get("vorschlaege") or []:
                 if v.get("vid") == vid:
                     return m, v
+            sp = m.get("stundenplan")
+            if sp and sp.get("vid") == vid:
+                return m, sp
         return None, None
 
     def aufraeumen(self):
@@ -262,6 +267,12 @@ class Assistent:
                 zeilen.append(f"{m.get('von', 'Jemand')}: {kurz(inhalt, 400)}")
             else:
                 zeilen.append(f"Assistent: {kurz(m.get('text'), 300)}")
+                sp = m.get("stundenplan")
+                if sp:
+                    tage = ["", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
+                    liste = "; ".join(f"{tage[int(x.get('tag') or 0) % 7]} {x.get('stunde')}. {x.get('fach')}"
+                                      + (f" ({x.get('woche')}-Woche)" if x.get("woche") else "") for x in sp.get("stunden") or [])
+                    zeilen.append(f"  - Stundenplan-Vorschlag {sp.get('vid')} ({sp.get('status', 'offen')}) für {sp.get('person')} ab {sp.get('ab') or '?'}: {kurz(liste, 900)}")
                 for v in m.get("vorschlaege") or []:
                     wann = v.get("faellig") if v.get("typ") == "aufgabe" else v.get("start")
                     zeilen.append(f"  - Vorschlag {v.get('vid')} ({v.get('status', 'offen')}): {v.get('typ')} „{v.get('titel')}“, "
@@ -302,11 +313,30 @@ class Assistent:
             "- Fragt jemand etwas, das nichts mit Terminen oder Aufgaben zu tun hat, sag freundlich, dass du daraus Termine und Aufgaben machst.",
             "- Bezieht sich die Nachricht auf einen offenen Vorschlag aus dem Verlauf (Korrektur oder Ergänzung), mach einen neuen, "
             "vollständigen Vorschlag und trage die alte Vorschlags-ID in 'ersetzt' ein.",
+            "Stundenplan (wichtig):",
+            "- Ist der Inhalt ein Stundenplan einer Schule, mache KEINE Termine daraus, sondern fülle 'stundenplan' "
+            "(person, ab = erster gültiger Tag JJJJ-MM-TT falls genannt sonst leer, stunden = je Unterrichtsstunde tag 1=Mo…5=Fr, "
+            "stunde = Nummer, fach in normaler Schreibweise ohne Abkürzung wenn eindeutig, raum, von/bis HH:MM falls auf dem Plan, "
+            "woche 'A' oder 'B' nur wenn die Stunde nur in dieser Woche ist, sonst leer). Pausen weglassen.",
+            "- Stehen auf dem Plan Klingelzeiten (Stunde mit Uhrzeit), gib sie zusätzlich in 'klingelzeiten' an.",
+            "- Ist unklar, für welches Kind der Plan ist, frag in 'antwort' nach und setze person leer.",
+            "- Fehlen Uhrzeiten und sind unten keine Klingelzeiten bekannt, bitte in 'antwort' um die Klingelzeiten (die 1. Stunde beginnt um 8:30).",
+            "- Nennt jemand Klingelzeiten (z. B. '1. 8:30–9:15, 2. 9:20–10:05'), gib sie in 'klingelzeiten' zurück.",
+            "- Sagt jemand, welche Woche eine A-Woche ist, gib in 'a_woche' den Montag dieser Woche als JJJJ-MM-TT zurück.",
+            "- Korrigiert jemand einen offenen Stundenplan-Vorschlag, gib den vollständigen neuen Plan zurück und die alte ID in 'ersetzt'.",
             "Antworte ausschließlich mit JSON in genau dieser Form, ohne weiteren Text:",
             '{"antwort": "", "zusammenfassung": "ein Satz", "ersetzt": [], "vorschlaege": [{"typ": "termin", "titel": "", "person": "", '
             '"start": "", "ende": "", "ganztaegig": false, "ort": "", "einpacken": [], "erinnerung": null, "wiederholung": "", '
-            '"notiz": ""}, {"typ": "aufgabe", "titel": "", "person": "", "faellig": "", "notiz": ""}]}',
+            '"notiz": ""}, {"typ": "aufgabe", "titel": "", "person": "", "faellig": "", "notiz": ""}], '
+            '"stundenplan": null, "klingelzeiten": [], "a_woche": null}',
+            'Form von stundenplan, falls einer erkannt wurde: {"person": "", "ab": "", "stunden": [{"tag": 1, "stunde": 1, '
+            '"fach": "", "raum": "", "von": "", "bis": "", "woche": ""}]}; klingelzeiten: [{"stunde": 1, "von": "08:30", "bis": "09:15"}]',
         ]
+        if self.schule.get("klingel"):
+            teile.append("Bekannte Klingelzeiten der Schule: " + "; ".join(
+                f"{k}. {v[0]}–{v[1]}" for k, v in sorted(self.schule["klingel"].items(), key=lambda x: int(x[0]))))
+        if self.schule.get("a_woche"):
+            teile.append(f"Bekannt: Die Woche ab {self.schule['a_woche']} ist eine A-Woche.")
         if titel:
             teile.append("Bekannte Titel aus dem Kalender. Gibt es dieselbe Art von Termin schon, übernimm genau diese Schreibweise: "
                          + "; ".join(titel))
@@ -357,6 +387,14 @@ class Assistent:
                     n += 1
                 except Exception as err:
                     self.error(f"Vorschlag nicht abgelegt: {err}")
+            if self.schule_merken(result):
+                n_sp = self.stundenplaene_ergaenzen()
+                if n_sp:
+                    log.info("%d offene Stundenpläne mit Klingelzeiten ergänzt", n_sp)
+            sp = result.get("stundenplan")
+            if isinstance(sp, dict) and sp.get("stunden"):
+                antwort["stundenplan"] = self.stundenplan_vorschlag(sp, quelle)
+                n += 1
             for vid in result.get("ersetzt") or []:
                 await self.entscheiden(str(vid), "ersetzt", "Assistent", todo_entfernen=True)
             text_antwort = (result.get("antwort") or "").strip()
@@ -385,6 +423,96 @@ class Assistent:
                     log.warning("Benachrichtigung fehlgeschlagen: %s", err)
             log.info("%s: %d Vorschläge", label, n)
             return n, zus
+
+    # ---------- Stundenplan ----------
+    @staticmethod
+    def uhrzeit(x):
+        m = re.match(r"^\s*(\d{1,2})[:.](\d{2})", str(x or ""))
+        return f"{int(m.group(1)):02d}:{m.group(2)}" if m else ""
+
+    def schule_merken(self, result):
+        """Klingelzeiten und A-Woche merken; True, wenn sich etwas geändert hat."""
+        changed = False
+        kz = list(result.get("klingelzeiten") or [])
+        sp = result.get("stundenplan") or {}
+        for x in kz:
+            try:
+                nr = str(int(x.get("stunde")))
+            except Exception:
+                continue
+            von, bis = self.uhrzeit(x.get("von")), self.uhrzeit(x.get("bis"))
+            if von and bis and self.schule.setdefault("klingel", {}).get(nr) != [von, bis]:
+                self.schule["klingel"][nr] = [von, bis]
+                changed = True
+        if isinstance(sp, dict):
+            for x in sp.get("stunden") or []:
+                try:
+                    nr = str(int(x.get("stunde")))
+                except Exception:
+                    continue
+                von, bis = self.uhrzeit(x.get("von")), self.uhrzeit(x.get("bis"))
+                if von and bis and nr not in self.schule.setdefault("klingel", {}):
+                    self.schule["klingel"][nr] = [von, bis]
+                    changed = True
+        aw = result.get("a_woche")
+        if aw and re.match(r"^\d{4}-\d{2}-\d{2}$", str(aw)):
+            d = dt.date.fromisoformat(str(aw))
+            monday = (d - dt.timedelta(days=d.weekday())).isoformat()
+            if self.schule.get("a_woche") != monday:
+                self.schule["a_woche"] = monday
+                changed = True
+        if changed:
+            try:
+                save_json(SCHULE_FILE, self.schule)
+            except Exception as err:
+                log.warning("Schuldaten nicht gespeichert: %s", err)
+        return changed
+
+    def stunden_fuellen(self, stunden):
+        kl = self.schule.get("klingel") or {}
+        fehlt = 0
+        for x in stunden:
+            nr = str(x.get("stunde") or "")
+            if not x.get("von") and nr in kl:
+                x["von"], x["bis"] = kl[nr]
+            if not x.get("von") or not x.get("bis"):
+                fehlt += 1
+        return fehlt
+
+    def stundenplan_vorschlag(self, sp, quelle):
+        stunden = []
+        for x in sp.get("stunden") or []:
+            try:
+                tag, nr = int(x.get("tag")), int(x.get("stunde"))
+            except Exception:
+                continue
+            if not 1 <= tag <= 6 or not (x.get("fach") or "").strip():
+                continue
+            woche = str(x.get("woche") or "").strip().upper()[:1]
+            stunden.append({"tag": tag, "stunde": nr, "fach": x["fach"].strip()[:40], "raum": str(x.get("raum") or "").strip()[:20],
+                            "von": self.uhrzeit(x.get("von")), "bis": self.uhrzeit(x.get("bis")), "woche": woche if woche in ("A", "B") else ""})
+        stunden.sort(key=lambda x: (x["tag"], x["stunde"]))
+        fehlt = self.stunden_fuellen(stunden)
+        ab = str(sp.get("ab") or "").strip()
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", ab):
+            ab = ""
+        return {"vid": uuid.uuid4().hex[:8], "person": str(sp.get("person") or "").strip(), "ab": ab, "stunden": stunden,
+                "fehlende_zeiten": fehlt, "a_woche": self.schule.get("a_woche"), "status": "offen",
+                "q": {k: quelle.get(k) for k in ("art", "von", "zeit", "qid", "name")}}
+
+    def stundenplaene_ergaenzen(self):
+        n = 0
+        for m in self.verlauf["nachrichten"]:
+            sp = m.get("stundenplan")
+            if sp and sp.get("status") == "offen":
+                before = sp.get("fehlende_zeiten")
+                sp["fehlende_zeiten"] = self.stunden_fuellen(sp.get("stunden") or [])
+                sp["a_woche"] = self.schule.get("a_woche")
+                if sp["fehlende_zeiten"] != before:
+                    n += 1
+        if n:
+            self.speichern()
+        return n
 
     async def ablegen(self, v, quelle, msg_id, zusammenfassung):
         typ = (v.get("typ") or "termin").lower()
@@ -712,6 +840,9 @@ Letzter Fehler: {st.get('letzter_fehler') or '–'}</p>
         nachrichten = self.verlauf["nachrichten"][-150:]
         return web.json_response({"ok": True, "stand": self.stand, "nachrichten": nachrichten})
 
+    async def handle_schule(self, request):
+        return web.json_response({"ok": True, **self.schule})
+
     async def handle_entscheidung(self, request):
         try:
             body = await request.json()
@@ -771,6 +902,7 @@ Letzter Fehler: {st.get('letzter_fehler') or '–'}</p>
         app.router.add_post("/entscheidung", self.handle_entscheidung)
         app.router.add_get("/quelle/{qid}", self.handle_quelle)
         app.router.add_post("/sprache", self.handle_sprache)
+        app.router.add_get("/schule", self.handle_schule)
         runner = web.AppRunner(app)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", 8099).start()

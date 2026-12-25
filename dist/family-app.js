@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.16.2";
+const VERSION = "0.17.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -280,6 +280,20 @@ const BASE_CSS = `
   .hfrow.sel { font-weight:700; }
   .hpage { padding-bottom:80px; }
   @media (prefers-color-scheme: dark) { .hfab svg, .hbox svg { stroke:#0f141b; } .hdot { color:#0f141b; } }
+  .ccard.tt { gap:10px; }
+  .tthead { display:flex; align-items:center; gap:10px; }
+  .tthead .t { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .ttbadge { width:30px; height:30px; border-radius:50%; color:#fff; font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center; flex:none; }
+  .ttgrid { display:flex; flex-direction:column; gap:6px; }
+  .ttrow { display:flex; gap:8px; align-items:flex-start; }
+  .ttrow > b { width:24px; flex:none; font-size:13px; padding-top:4px; }
+  .ttl { display:flex; flex-wrap:wrap; gap:5px; min-width:0; }
+  .ttc { background:var(--fa-bg); border-radius:8px; padding:4px 7px; font-size:12px; }
+  .ttc i { font-style:normal; color:var(--fa-mute); margin-right:4px; font-variant-numeric:tabular-nums; }
+  .ttc em { font-style:normal; font-weight:700; color:var(--fa-accent); }
+  .ttc.miss { outline:1px dashed #c0392b; }
+  .ttnote { font-size:13px; background:#fff7e8; color:#5a4520; border-radius:10px; padding:7px 10px; }
+  @media (prefers-color-scheme: dark) { .ttnote { background:#3a3324; color:#e6cf9f; } .ttbadge { color:#0f141b; } }
   /* Assistent als Chat */
   main.pa { padding-bottom:0; }
   .narrow main.pa { padding-bottom:0; }
@@ -807,6 +821,8 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "hpick") { this._filter = el.dataset.f; this._sheet = null; this._queue(); }
     else if (act === "hpack") { this._packDone = this._packDone || {}; this._packDone[el.dataset.k] = !this._packDone[el.dataset.k]; this._queue(); }
     else if (act === "evnew") this._newEvent();
+    else if (act === "tttake") this._ttTake(el.dataset.v);
+    else if (act === "ttdrop") this._ttDrop(el.dataset.v);
     else if (act === "evnewsave") this._saveNewEvent();
     else if (act === "cmore") { this._chatLimit = (this._chatLimit || 60) + 60; this._queue(); }
     else if (act === "copen") { const f = this.shadowRoot.querySelector(".ccard"); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); }
@@ -1557,7 +1573,8 @@ class FamilyAppPanel extends HTMLElement {
       if (st === "offen" && !p) st = "weg";
       return this._cCard(p || v, p, st, v.von);
     }).join("");
-    return `<div class="cbot"><div class="cbotrow">${av}<div class="cbub bot ${m.status === "fehler" ? "err" : ""}">${esc(m.text || "")}</div></div>${cards ? `<div class="ccards">${cards}</div>` : ""}</div>`;
+    const all = cards + (m.stundenplan ? this._ttCard(m) : "");
+    return `<div class="cbot"><div class="cbotrow">${av}<div class="cbub bot ${m.status === "fehler" ? "err" : ""}">${esc(m.text || "")}</div></div>${all ? `<div class="ccards">${all}</div>` : ""}</div>`;
   }
 
   _composer() {
@@ -2937,6 +2954,162 @@ class FamilyAppPanel extends HTMLElement {
   }
 
   /* ---------- Seite „Heute“ ---------- */
+  /* ---------- Stundenplan aus dem Chat ---------- */
+  _ttMerge(stunden) {
+    const list = (stunden || []).slice().sort((a, b) => a.tag - b.tag || a.stunde - b.stunde);
+    const out = [];
+    for (const x of list) {
+      const last = out[out.length - 1];
+      if (last && last.tag === x.tag && last.fach === x.fach && (last.woche || "") === (x.woche || "") && x.stunde === last.bisStunde + 1) {
+        last.bisStunde = x.stunde; last.bis = x.bis || last.bis; last.n += 1;
+        if (!last.raum && x.raum) last.raum = x.raum;
+        continue;
+      }
+      out.push({ tag: x.tag, stunde: x.stunde, bisStunde: x.stunde, von: x.von, bis: x.bis, fach: x.fach, raum: x.raum || "", woche: x.woche || "", n: 1 });
+    }
+    return out;
+  }
+
+  _ttCard(m) {
+    const sp = m.stundenplan, st = sp.status || "offen";
+    const who = sp.person || "?";
+    const p = this._people().find((x) => x.name === sp.person);
+    const color = (p && p.color) || "var(--fa-accent)";
+    if (st !== "offen") {
+      const by = sp.von ? " · von " + esc(sp.von) : "";
+      const txt = st === "uebernommen" ? `✓ im Kalender „Stundenplan ${esc(who)}“${by}` : st === "verworfen" ? `verworfen${by}` : "durch neuen Stundenplan ersetzt";
+      return `<div class="cdone ${esc(st)}" style="--pc:${esc(color)}"><span class="bar"></span><span class="t"><b>Stundenplan ${esc(who)}</b>
+        <span class="s">${sp.ab ? "ab " + esc(this._fmtD(sp.ab)) + " · " : ""}${this._ttMerge(sp.stunden).length} Stunden pro Woche</span><span class="st">${txt}</span></span></div>`;
+    }
+    const days = ["", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+    const merged = this._ttMerge(sp.stunden);
+    const rows = [1, 2, 3, 4, 5, 6].map((d) => {
+      const ls = merged.filter((x) => x.tag === d);
+      if (!ls.length) return "";
+      return `<div class="ttrow"><b>${days[d]}</b><span class="ttl">${ls.map((x) => `<span class="ttc ${x.von ? "" : "miss"}">${x.von ? `<i>${esc(x.von)}</i>` : ""}${esc(x.fach)}${x.n > 1 ? ` <small>(${x.n})</small>` : ""}${x.woche ? ` <em>${esc(x.woche)}</em>` : ""}</span>`).join("")}</span></div>`;
+    }).join("");
+    const hasAB = merged.some((x) => x.woche);
+    const notes = [];
+    if (!sp.person) notes.push("Für wen ist der Plan? Schreib es mir kurz.");
+    if (sp.fehlende_zeiten > 0) notes.push(`Bei ${sp.fehlende_zeiten} Stunden fehlt die Uhrzeit – schick mir die Klingelzeiten.`);
+    if (hasAB && !sp.a_woche) notes.push("Welche Woche ist eine A-Woche? Schreib z. B. „Die Woche ab 11.1. ist A“.");
+    const prog = this._ttProg && this._ttProg.vid === sp.vid ? this._ttProg : null;
+    const admin = this._isAdmin();
+    const ready = !notes.length;
+    return `<div class="ccard tt"><div class="tthead"><span class="ttbadge" style="background:${esc(color)}">${esc(this._ini(p) || "?")}</span>
+        <span class="t"><b>Stundenplan ${esc(who)}</b><span class="s">${sp.ab ? "ab " + esc(this._fmtD(sp.ab)) : "ab sofort"} · bis zu den Sommerferien${hasAB ? " · A/B-Wochen" : ""}</span></span></div>
+      <div class="ttgrid">${rows}</div>
+      ${notes.map((n) => `<div class="ttnote">${esc(n)}</div>`).join("")}
+      ${prog ? `<div class="ttnote">${prog.done < prog.total ? `Trage ein … ${prog.done} von ${prog.total}` : esc(prog.msg || "")}</div>` : ""}
+      <div class="cbtns">${admin ? `<button class="actbtn" data-act="tttake" data-v="${esc(sp.vid)}" ${ready && !prog ? "" : "disabled"}>In Kalender übernehmen</button>` : `<span class="s" style="flex:1;align-self:center">Übernehmen können nur Eltern.</span>`}
+        <button class="cbtn" data-act="ttdrop" data-v="${esc(sp.vid)}" aria-label="Verwerfen">✕</button></div></div>`;
+  }
+
+  _fmtD(ymd) {
+    const d = new Date(String(ymd).slice(0, 10) + "T00:00:00");
+    return isFinite(d) ? d.toLocaleDateString("de-DE", { day: "numeric", month: "numeric", year: "numeric" }) : String(ymd);
+  }
+
+  _ttFind(vid) {
+    for (const m of this._chat || []) if (m.stundenplan && m.stundenplan.vid === vid) return m.stundenplan;
+    return null;
+  }
+
+  async _ttDrop(vid) {
+    const sp = this._ttFind(vid);
+    if (!sp || !await faAsk(`Stundenplan ${sp.person || ""} verwerfen?`, "Verwerfen")) return;
+    await this._decide({ vid }, "verworfen");
+    sp.status = "verworfen";
+    this._loadChat(true);
+    this._queue();
+  }
+
+  async _ttTake(vid) {
+    const sp = this._ttFind(vid);
+    if (!sp || !this._isAdmin()) return;
+    const tt = this._ttCals().find((t) => t.person.name === sp.person);
+    if (!tt) { faAsk(`Es gibt in Home Assistant noch keinen Kalender „Stundenplan ${sp.person}“. Leg ihn in Google an; danach erscheint er hier von selbst.`, "OK", null); return; }
+    const lessons = this._ttMerge(sp.stunden);
+    if (lessons.some((x) => !x.von || !x.bis)) { faAsk("Bei einigen Stunden fehlt noch die Uhrzeit. Schick mir erst die Klingelzeiten.", "OK", null); return; }
+    let aRef = sp.a_woche;
+    const hasAB = lessons.some((x) => x.woche);
+    if (hasAB && !aRef) {
+      try { const r = await this._svc("/schule"); const j = await r.json(); aRef = j.a_woche; } catch (_) {}
+      if (!aRef) { faAsk("Ich weiß noch nicht, welche Woche eine A-Woche ist. Schreib es mir kurz im Chat.", "OK", null); return; }
+    }
+    const today = this._ymd(new Date());
+    const ab = sp.ab && sp.ab > today ? sp.ab : today;
+    // Ende: Tag vor den nächsten Sommerferien
+    let until = null;
+    const fam = this._familyCal();
+    try {
+      const from = new Date(ab + "T00:00:00"), to = new Date(from); to.setDate(to.getDate() + 400);
+      const evs = await this._hass.callApi("GET", `calendars/${fam}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
+      const so = (evs || []).map((e) => ({ e, t: this._evTimes(e) })).filter((x) => /sommerferien/i.test(x.e.summary || "") && x.t.s > from).sort((a, b) => a.t.s - b.t.s)[0];
+      if (so) { const u = new Date(so.t.s); u.setDate(u.getDate() - 1); until = this._ymd(u); }
+    } catch (err) { console.warn("Family App: Sommerferien nicht gefunden", err); }
+    if (!until) {
+      const y = Number(ab.slice(0, 4)) + (Number(ab.slice(5, 7)) >= 8 ? 1 : 0);
+      if (!await faAsk(`Ich finde keine Sommerferien im Kalender. Bis zum 31.7.${y} eintragen?`, "Ja")) return;
+      until = `${y}-07-31`;
+    }
+    // Bisherige Serien in diesem Kalender ab dem Startdatum beenden
+    let old = [];
+    try {
+      const from = new Date(ab + "T00:00:00"), to = new Date(from); to.setDate(to.getDate() + 15);
+      const evs = await this._hass.callApi("GET", `calendars/${tt.id}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
+      const first = {};
+      for (const e of evs || []) {
+        if (!e.uid || !e.recurrence_id) continue;
+        const s = this._evTimes(e).s;
+        if (!first[e.uid] || s < first[e.uid].s) first[e.uid] = { s, rid: e.recurrence_id };
+      }
+      old = Object.keys(first).map((uid) => ({ uid, rid: first[uid].rid }));
+    } catch (err) { console.warn("Family App: alte Serien nicht gelesen", err); }
+    const msg = `${lessons.length} Stunden als wöchentliche Serien in „Stundenplan ${sp.person}“ eintragen, vom ${this._fmtD(ab)} bis ${this._fmtD(until)}?`
+      + (old.length ? `\n\nDer bisherige Plan (${old.length} Serien) endet dafür am Tag davor.` : "");
+    if (!await faAsk(msg, "Eintragen")) return;
+    this._ttProg = { vid, done: 0, total: lessons.length + old.length };
+    this._queue();
+    const errs = [];
+    for (const o of old) {
+      try { await this._hass.callWS({ type: "calendar/event/delete", entity_id: tt.id, uid: o.uid, recurrence_id: o.rid, recurrence_range: "THISANDFUTURE" }); }
+      catch (err) { errs.push("alte Serie nicht beendet"); }
+      this._ttProg.done += 1; this._queue();
+    }
+    const untilUtc = new Date(until + "T23:59:59").toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+    const aMon = aRef ? new Date(aRef + "T00:00:00") : null;
+    for (const x of lessons) {
+      const d = new Date(ab + "T00:00:00");
+      while (d.getDay() !== x.tag % 7) d.setDate(d.getDate() + 1);
+      if (x.woche && aMon) {
+        const mon = new Date(d); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+        const weeks = Math.round((mon - aMon) / (7 * 864e5));
+        const isA = ((weeks % 2) + 2) % 2 === 0;
+        if ((x.woche === "A") !== isA) d.setDate(d.getDate() + 7);
+      }
+      const day = this._ymd(d);
+      const ev = { summary: x.fach, dtstart: `${day}T${x.von}:00`, dtend: `${day}T${x.bis}:00`,
+        rrule: `FREQ=WEEKLY;INTERVAL=${x.woche ? 2 : 1};UNTIL=${untilUtc}`,
+        description: "Stundenplan" + (x.woche ? `\nNur ${x.woche}-Woche` : "") + (x.n > 1 ? `\n${x.stunde}.–${x.bisStunde}. Stunde` : `\n${x.stunde}. Stunde`) };
+      if (x.raum) ev.location = x.raum;
+      try { await this._hass.callWS({ type: "calendar/event/create", entity_id: tt.id, event: ev }); }
+      catch (err) { console.error("Family App: Stunde nicht eingetragen", x, err); errs.push(`${x.fach} (${["", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][x.tag]})`); }
+      this._ttProg.done += 1; this._queue();
+    }
+    if (errs.length) {
+      this._ttProg.msg = "Nicht alles hat geklappt: " + errs.join(", ");
+      faAsk(this._ttProg.msg + ".\nDie übrigen Stunden stehen im Kalender.", "OK", null);
+    } else {
+      this._ttProg = null;
+      await this._decide({ vid }, "uebernommen");
+      sp.status = "uebernommen";
+    }
+    this._loadedDays = {};
+    this._loadChat(true);
+    this._queue();
+  }
+
   _tCfg() { return this._cfg().today || {}; }
 
   // Stundenplan-Kalender: Einstellung today.timetables {Name: calendar.x} oder Kalender namens „Stundenplan <Name>“
