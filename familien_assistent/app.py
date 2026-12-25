@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -315,10 +315,10 @@ class Assistent:
             "vollständigen Vorschlag und trage die alte Vorschlags-ID in 'ersetzt' ein.",
             "Stundenplan (wichtig):",
             "- Ist der Inhalt ein Stundenplan einer Schule, mache KEINE Termine und keine vorschlaege daraus, sondern fülle 'stundenplan' "
-            "(person, ab = erster gültiger Tag JJJJ-MM-TT falls genannt sonst leer). 'stunden' ist eine KOMPAKTE Liste, je Unterrichtsstunde "
-            "ein Array [tag, stunde, fach, raum, woche] mit tag 1=Mo…5=Fr, stunde = Nummer wie auf dem Plan (auch 0), "
-            "fach so wie auf dem Plan (Abkürzungen nur ausschreiben, wenn eindeutig, z. B. Ma → Mathe), raum oder \"\", "
-            "woche \"A\"/\"B\" nur wenn die Stunde nur in dieser Woche ist, sonst \"\".",
+            "(person, ab = erster gültiger Tag JJJJ-MM-TT falls genannt sonst leer). 'tage' ist SEHR KOMPAKT: je Wochentag (Mo, Di, Mi, Do, Fr) "
+            "EIN Text mit den Stunden, getrennt durch ' | ', jede Stunde als 'Nummer Fach', optional ' @Raum' und ' (A)' oder ' (B)', "
+            "wenn sie nur in dieser Woche ist, z. B. \"0 Mathe | 1 Deutsch @R12 | 3 Sport (A) | 3 Kunst (B)\". Nummer wie auf dem Plan (auch 0). "
+            "Fach so wie auf dem Plan; Abkürzungen nur ausschreiben, wenn eindeutig (Ma → Mathe).",
             "- Keine Einträge für Pausen, Essen/Mittag und Freizeit/Betreuung – nur Unterricht und AGs.",
             "- Stehen auf dem Plan Uhrzeiten je Stunde, gib sie NUR in 'klingelzeiten' an, kompakt als [stunde, \"HH:MM\", \"HH:MM\"] – nicht in jeder Stunde wiederholen.",
             "- Ist unklar, für welches Kind der Plan ist, frag in 'antwort' nach und setze person leer.",
@@ -331,7 +331,7 @@ class Assistent:
             '"start": "", "ende": "", "ganztaegig": false, "ort": "", "einpacken": [], "erinnerung": null, "wiederholung": "", '
             '"notiz": ""}, {"typ": "aufgabe", "titel": "", "person": "", "faellig": "", "notiz": ""}], '
             '"stundenplan": null, "klingelzeiten": [], "a_woche": null}',
-            'Form von stundenplan, falls einer erkannt wurde: {"person": "", "ab": "", "stunden": [[1, 1, "Mathe", "", ""], [1, 2, "Mathe", "", ""]]}; '
+            'Form von stundenplan, falls einer erkannt wurde: {"person": "", "ab": "", "tage": {"Mo": "1 Mathe | 2 Mathe", "Di": "…"}}; '
             'klingelzeiten: [[1, "08:30", "09:15"], [2, "09:20", "10:05"]]. Halte die antwort bei einem Stundenplan kurz.',
         ]
         if self.schule.get("klingel"):
@@ -394,7 +394,7 @@ class Assistent:
                 if n_sp:
                     log.info("%d offene Stundenpläne mit Klingelzeiten ergänzt", n_sp)
             sp = result.get("stundenplan")
-            if isinstance(sp, dict) and sp.get("stunden"):
+            if isinstance(sp, dict) and (sp.get("stunden") or sp.get("tage")):
                 antwort["stundenplan"] = self.stundenplan_vorschlag(sp, quelle)
                 n += 1
             for vid in result.get("ersetzt") or []:
@@ -443,6 +443,27 @@ class Assistent:
                 kz.append(x)
         result["klingelzeiten"] = kz
         sp = result.get("stundenplan")
+        if isinstance(sp, dict) and isinstance(sp.get("tage"), dict):
+            nummer = {"mo": 1, "di": 2, "mi": 3, "do": 4, "fr": 5, "sa": 6}
+            st = list(sp.get("stunden") or [])
+            for tag, text in sp["tage"].items():
+                t = nummer.get(str(tag).strip().lower()[:2])
+                if not t:
+                    continue
+                for teil in str(text or "").split("|"):
+                    m = re.match(r"^\s*(\d{1,2})\.?\s+(.+?)\s*$", teil)
+                    if not m:
+                        continue
+                    rest, woche, raum = m.group(2), "", ""
+                    mw = re.search(r"\s*\((A|B)\)\s*$", rest, re.I)
+                    if mw:
+                        woche, rest = mw.group(1).upper(), rest[:mw.start()]
+                    mr = re.search(r"\s*@\s*(\S+)\s*$", rest)
+                    if mr:
+                        raum, rest = mr.group(1), rest[:mr.start()]
+                    if rest.strip():
+                        st.append([t, int(m.group(1)), rest.strip(), raum, woche])
+            sp["stunden"] = st
         if isinstance(sp, dict):
             st = []
             for x in sp.get("stunden") or []:

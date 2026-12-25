@@ -29,3 +29,4 @@ Originale (Fotos, PDFs, Mail-Anhänge) bleiben ein Jahr in der Ablage und werden
 - **0.3.1:** Links in einer Nachricht werden selbst abgerufen (Webseiten als Text, PDFs und Bilder als Datei); nur öffentliche Adressen
 - **0.4.0:** Stundenpläne erkennen (Foto/PDF im Chat): Wochenplan als Vorschlag, Klingelzeiten und A/B-Woche werden gemerkt
 - **0.4.1:** Stundenpläne kompakter auswerten (große Pläne passen in eine Antwort), Essen/Freizeit werden weggelassen
+- **0.4.2:** Stundenplan noch kompakter (ein Text je Wochentag), damit auch große A/B-Pläne passen
