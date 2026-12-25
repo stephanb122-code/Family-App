@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.15.3";
+const VERSION = "0.16.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -229,6 +229,54 @@ const BASE_CSS = `
   .txtbox { display:flex; gap:10px; align-items:stretch; max-width:720px; margin-bottom:14px; }
   .txtbox textarea { flex:1; min-width:0; border:1px solid var(--fa-line); border-radius:14px; padding:12px 14px; font:inherit; font-size:15px; background:var(--fa-card); color:inherit; resize:vertical; min-height:52px; }
   .txtbox .uplbtn { flex:0 0 auto; padding:0 18px; }
+  /* Heute (0.16) */
+  .hhead { align-items:center; margin-bottom:14px; }
+  .hhead h1 { line-height:1.1; }
+  .hright { display:flex; align-items:center; gap:8px; }
+  .hcircles { border:0; background:none; padding:0 0 0 7px; display:flex; align-items:center; min-height:44px; }
+  .hdot { width:30px; height:30px; border-radius:50%; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; flex:none; }
+  .hdot.sm { font-size:10px; letter-spacing:-.2px; }
+  .hdot.ov { margin-left:-4px; box-shadow:0 0 0 2px var(--fa-bg); }
+  .hfx { margin-left:6px; font-size:18px; color:var(--fa-mute); }
+  .hdiv { width:1px; height:28px; background:var(--fa-line); }
+  .hgrid { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; }
+  .wide .hgrid { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); align-items:start; gap:24px; }
+  .hcol { display:flex; flex-direction:column; gap:18px; min-width:0; }
+  .hcol h2 { margin:0 0 8px; }
+  .hwx { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .hwxbox { background:var(--fa-card); border-radius:16px; padding:10px 12px; display:flex; align-items:center; gap:10px; min-width:0; }
+  .hwxbox svg { width:28px; height:28px; flex:none; fill:none; stroke:var(--fa-accent); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .hwxbox .s { font-size:12px; color:var(--fa-mute); }
+  .hwxbox .v { display:flex; align-items:baseline; gap:6px; white-space:nowrap; }
+  .hwxbox .v b { font-size:20px; }
+  .hwxbox .v span { font-size:12px; color:var(--fa-mute); overflow:hidden; text-overflow:ellipsis; }
+  .hlist { background:var(--fa-card); border-radius:18px; overflow:hidden; }
+  .hpack, .hev { width:100%; border:0; background:none; text-align:left; display:flex; align-items:center; gap:12px; padding:11px 14px; border-top:1px solid var(--fa-line); color:inherit; min-height:56px; }
+  .hlist > :first-child { border-top:0; }
+  .hpack .t, .hev .t { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .hpack b, .hev b { font-size:15px; font-weight:650; }
+  .hpack .s, .hev .s { font-size:12px; color:var(--fa-mute); }
+  .hbox { width:24px; height:24px; border-radius:7px; border:2px solid var(--pc); flex:none; display:flex; align-items:center; justify-content:center; }
+  .hbox svg { width:16px; height:16px; fill:none; stroke:#fff; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  .hpack.done .hbox { background:var(--pc); }
+  .hpack.done .t { text-decoration:line-through; opacity:.5; }
+  .hpack.done .hdot { opacity:.5; }
+  .ht { width:48px; flex:none; font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; display:flex; flex-direction:column; }
+  .ht small { font-size:11px; font-weight:500; color:var(--fa-mute); }
+  .ht.all { font-size:12px; color:var(--fa-mute); line-height:1.2; }
+  .hbar { width:4px; align-self:stretch; border-radius:2px; flex:none; }
+  .hev.past { opacity:.55; }
+  .hsep { height:1px; background:var(--fa-line); }
+  .hnow { display:flex; align-items:center; gap:8px; padding:2px 14px; }
+  .hnow span { font-size:11px; font-weight:700; color:#c0392b; }
+  .hnow i { flex:1; height:2px; background:#e8a49c; border-radius:1px; }
+  .hfab { position:fixed; right:20px; bottom:calc(var(--fa-navh, 66px) + 18px); z-index:6; width:60px; height:60px; border-radius:20px; border:0; background:var(--fa-accent); box-shadow:0 6px 18px rgba(30,50,90,.28); display:flex; align-items:center; justify-content:center; }
+  .wide .hfab { bottom:28px; right:28px; }
+  .hfab svg { width:28px; height:28px; fill:none; stroke:#fff; stroke-width:2.2; stroke-linecap:round; }
+  .hfrow { width:100%; border:0; background:none; text-align:left; display:flex; align-items:center; gap:12px; color:inherit; }
+  .hfrow.sel { font-weight:700; }
+  .hpage { padding-bottom:80px; }
+  @media (prefers-color-scheme: dark) { .hfab svg, .hbox svg { stroke:#0f141b; } .hdot { color:#0f141b; } }
   /* Assistent als Chat */
   main.pa { padding-bottom:0; }
   .narrow main.pa { padding-bottom:0; }
@@ -588,7 +636,7 @@ class FamilyAppPanel extends HTMLElement {
       const t = e.changedTouches[0];
       const dx = t.clientX - this._swipe[0], dy = t.clientY - this._swipe[1];
       this._swipe = null;
-      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) this._goDay(dx < 0 ? 1 : -1);
+      if (Math.abs(dx) > 110 && Math.abs(dy) < 40 && Math.abs(dx) > Math.abs(dy) * 3) this._goDay(dx < 0 ? 1 : -1);
     }, { passive: true });
     root.addEventListener("change", (e) => this._onChange(e));
     // Während im Textfeld getippt wird, nicht neu zeichnen (sonst gehen Text und Cursor verloren)
@@ -752,6 +800,11 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "recstop") this._recStop();
     else if (act === "recx") this._recCancel();
     else if (act === "srcopen") this._openSource(el.dataset.q);
+    else if (act === "hfilter") { this._sheet = { kind: "hfilter" }; this._queue(); }
+    else if (act === "hpick") { this._filter = el.dataset.f; this._sheet = null; this._queue(); }
+    else if (act === "hpack") { this._packDone = this._packDone || {}; this._packDone[el.dataset.k] = !this._packDone[el.dataset.k]; this._queue(); }
+    else if (act === "evnew") this._newEvent();
+    else if (act === "evnewsave") this._saveNewEvent();
     else if (act === "cmore") { this._chatLimit = (this._chatLimit || 60) + 60; this._queue(); }
     else if (act === "copen") { const f = this.shadowRoot.querySelector(".ccard"); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); }
     else if (act === "evopen") this._openEvent(el.dataset.k);
@@ -879,6 +932,8 @@ class FamilyAppPanel extends HTMLElement {
     if (this._sheet.kind === "book" || this._sheet.kind === "edit") return "";
     if (this._sheet.kind === "evd") return this._evDetailSheet();
     if (this._sheet.kind === "src") return this._srcSheet();
+    if (this._sheet.kind === "hfilter") return this._hFilterSheet();
+    if (this._sheet.kind === "evnew") return this._evNewSheet();
     if (this._sheet.kind === "who") return this._whoSheet();
     if (this._sheet.kind === "evedit") return this._evEditSheet();
     if (this._sheet.kind === "room") {
@@ -973,7 +1028,7 @@ class FamilyAppPanel extends HTMLElement {
       }
       const dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
       const color = (dark && p.color_dark) || p.color || "var(--fa-accent)";
-      return { name: p.name, calendar: cal && this._hass.states[cal] ? cal : null, color, family: !!p.family };
+      return { name: p.name, calendar: cal && this._hass.states[cal] ? cal : null, color, family: !!p.family, ini: p.ini || null };
     });
   }
 
@@ -1001,6 +1056,7 @@ class FamilyAppPanel extends HTMLElement {
     const cals = this._people().map((p) => p.calendar).filter(Boolean);
     const hol = this._cfg().holidays;
     if (hol && this._hass.states[hol] && !cals.includes(hol)) cals.push(hol);
+    for (const tt of this._ttCals()) if (!cals.includes(tt.id)) cals.push(tt.id);
     this._evError = null;
     await Promise.all(cals.map(async (id) => {
       try {
@@ -2875,63 +2931,306 @@ class FamilyAppPanel extends HTMLElement {
     return out;
   }
 
+  /* ---------- Seite „Heute“ ---------- */
+  _tCfg() { return this._cfg().today || {}; }
+
+  // Stundenplan-Kalender: Einstellung today.timetables {Name: calendar.x} oder Kalender namens „Stundenplan <Name>“
+  _ttCals() {
+    const cfg = this._tCfg().timetables;
+    const ppl = this._people();
+    const out = [];
+    if (cfg && typeof cfg === "object") {
+      for (const name of Object.keys(cfg)) if (this._hass.states[cfg[name]]) out.push({ id: cfg[name], person: ppl.find((p) => p.name === name) || { name, color: "var(--fa-accent)" } });
+      return out;
+    }
+    for (const id of Object.keys(this._hass.states)) {
+      if (!id.startsWith("calendar.")) continue;
+      const fn = String(this._hass.states[id].attributes.friendly_name || "");
+      const m = /^stundenplan\s+(.+)$/i.exec(fn.trim());
+      if (!m) continue;
+      const p = ppl.find((x) => x.name.toLowerCase() === m[1].trim().toLowerCase());
+      if (p) out.push({ id, person: p });
+    }
+    return out;
+  }
+
+  // Ferien oder Feiertag: dann gilt der Stundenplan nicht
+  _noSchool(off, col) {
+    const hol = this._cfg().holidays;
+    if (hol && (this._events[hol] || []).some((ev) => this._onDay(this._evTimes(ev), this._dayBounds(off)))) return true;
+    const re = new RegExp(this._tCfg().school_free || "ferien|unterrichtsfrei|feiertag", "i");
+    return col.all.some((i) => i.t.allDay && re.test(i.title));
+  }
+
+  _lessons(off) {
+    const day = this._dayBounds(off), out = [];
+    for (const tt of this._ttCals()) {
+      for (const ev of this._events[tt.id] || []) {
+        const t = this._evTimes(ev);
+        if (this._onDay(t, day)) out.push({ ev, t, title: String(ev.summary || ""), desc: ev.description || "", person: tt.person, owner: tt.person, cal: tt.id, lesson: true });
+      }
+    }
+    return out.sort((a, b) => a.t.s - b.t.s);
+  }
+
+  // Mitgeben: „Einpacken:“ aus Terminen, Regeln (today.pack) und Erinnerungen (reminders)
+  _packList(off, col) {
+    const rules = this._tCfg().pack || [
+      { match: "schwimm", item: "Schwimmsachen" },
+      { match: "sport|fußball|fussball|turnen", item: "Sportzeug" },
+    ];
+    const out = [], seen = new Set();
+    const add = (owner, item, sub) => {
+      const k = (owner ? owner.name : "") + "|" + String(item).toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push({ owner, item, sub, k: this._dayKey(off) + "|" + k });
+    };
+    const fam = this._people().find((p) => p.family) || { name: "Familie", color: "var(--fa-accent)" };
+    const evs = col.all.filter((i) => !col.none.includes(i));
+    const lessons = this._noSchool(off, col) ? [] : this._lessons(off);
+    for (const i of evs.concat(lessons)) {
+      const title = i.lesson ? i.title : this._plainTitle(i);
+      const when = i.t.allDay ? "" : " · " + this._fmtTime(i.t.s);
+      const owner = i.owner && !i.owner.family ? i.owner : null;
+      const pack = this._evPack(i.ev);
+      if (pack) add(owner || fam, pack, "für " + title + when);
+      for (const r of rules) {
+        const words = String(r.match || "").toLowerCase().split("|").map((x) => x.trim()).filter(Boolean);
+        if (!words.length || !r.item) continue;
+        if (r.person && (!owner || owner.name !== r.person)) continue;
+        if (words.some((w) => title.toLowerCase().includes(w))) add(owner || fam, r.item, "für " + title + when);
+      }
+      for (const r of this._cfg().reminders || []) {
+        const m = String(r.match || "").toLowerCase();
+        if (m && r.text && title.toLowerCase().includes(m)) add(fam, r.text, "für " + title + when);
+      }
+    }
+    return out;
+  }
+
+  _ini(p) {
+    if (!p) return "?";
+    if (p.ini) return p.ini;
+    return p.family ? "Fam" : String(p.name || "?").slice(0, 1).toUpperCase();
+  }
+  _dot(p, cls) {
+    return `<span class="hdot ${cls || ""} ${String(this._ini(p)).length > 1 ? "sm" : ""}" style="background:${esc((p && p.color) || "var(--fa-accent)")}" title="${esc((p && p.name) || "")}">${esc(this._ini(p))}</span>`;
+  }
+
+  // Wetter: Stundenvorhersage, alle 30 Minuten neu
+  async _loadWeather() {
+    const h = this._hass;
+    if (!h || !h.callWS || this._wxBusy) return;
+    if (this._wx && Date.now() - this._wxAt < 30 * 60000) return;
+    const id = this._tCfg().weather || Object.keys(h.states).find((k) => k.startsWith("weather.") && h.states[k].state !== "unavailable");
+    if (!id) return;
+    this._wxBusy = true;
+    this._wxAt = Date.now();
+    try {
+      const res = await h.callWS({ type: "call_service", domain: "weather", service: "get_forecasts", service_data: { type: "hourly" }, target: { entity_id: id }, return_response: true });
+      const r = (res && res.response) || {};
+      this._wx = ((r[id] || {}).forecast) || [];
+    } catch (err) {
+      console.warn("Family App: Wetter nicht geladen", err);
+      this._wx = this._wx || [];
+    }
+    this._wxBusy = false;
+    this._queue();
+  }
+
+  _wxPart(off, from, to) {
+    const day = this._dayBounds(off);
+    const a = new Date(day); a.setHours(from, 0, 0, 0);
+    const b = new Date(day); b.setHours(to, 0, 0, 0);
+    const hrs = (this._wx || []).filter((x) => { const t = new Date(x.datetime); return t >= a && t < b; });
+    if (hrs.length < 2) return null;
+    const temp = Math.round(hrs.reduce((s, x) => s + Number(x.temperature || 0), 0) / hrs.length);
+    const rain = hrs.reduce((s, x) => s + Number(x.precipitation || 0), 0);
+    const probs = hrs.map((x) => x.precipitation_probability).filter((x) => x != null);
+    const prob = probs.length ? Math.max.apply(null, probs) : null;
+    const count = {};
+    hrs.forEach((x) => { count[x.condition] = (count[x.condition] || 0) + 1; });
+    let cond = Object.keys(count).sort((p, q) => count[q] - count[p])[0];
+    const snowy = hrs.some((x) => /snow/.test(x.condition || ""));
+    if (rain >= 0.3) cond = snowy ? "snowy" : "rainy";
+    const label = { "clear-night": "klar", sunny: "sonnig", partlycloudy: "teils bewölkt", cloudy: "bewölkt", fog: "Nebel", rainy: "Regen", pouring: "Starkregen",
+      snowy: "Schnee", "snowy-rainy": "Schneeregen", lightning: "Gewitter", "lightning-rainy": "Gewitter", windy: "windig", hail: "Hagel" }[cond] || "";
+    let extra = label;
+    if (cond === "rainy" || cond === "pouring" || cond === "snowy" || cond === "snowy-rainy") extra = label + (prob != null ? ` ${prob} %` : ` ${rain.toFixed(1).replace(".", ",")} mm`);
+    const icon = /rain|pour|snow|light|hail/.test(cond) ? "M7 15h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 2A3 3 0 0 0 7 15zM8 19l-1 2M12 19l-1 2M16 19l-1 2"
+      : /sunny|clear/.test(cond) ? "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"
+      : "M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 2A3 3 0 0 0 7 18z";
+    return { temp, extra, icon };
+  }
+
+  _wxBoxes(off) {
+    this._loadWeather();
+    const parts = [["Vormittag", 7, 12], ["Nachmittag", 12, 18]].map(([n, a, b]) => [n, this._wxPart(off, a, b)]).filter((x) => x[1]);
+    if (!parts.length) return "";
+    return `<div class="hwx">${parts.map(([n, w]) => `<div class="hwxbox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${w.icon}"/></svg>
+      <div><div class="s">${n}</div><div class="v"><b>${w.temp}°</b><span>${esc(w.extra)}</span></div></div></div>`).join("")}</div>`;
+  }
+
   _heute() {
     const off = this._dayOffset;
     if (!this._loadedDays[this._dayKey(off)]) this._loadEvents();
     const people = this._people();
     const now = new Date();
     const isToday = off === 0;
-    const today = this._collect(off);
-    const tomorrow = this._collect(off + 1);
-    const date = this._dayBounds(off).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
-    const title = this._dayTitle(off);
+    const col = this._collect(off);
     const loading = !this._loadedDays[this._dayKey(off)];
-    const f = this._filter;
-    const kids = people.filter((p) => !p.family);
+    const f = this._filter || "alle";
+    const fam = people.find((p) => p.family);
+    const match = (owner) => f === "alle" || (owner && owner.name === f);
+    const dateTxt = this._dayBounds(off).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" });
+    const fp = f !== "alle" && people.find((p) => p.name === f);
+    const circles = fp ? `${this._dot(fp)}<span class="hfx">×</span>` : people.filter((p) => !p.family).sort((a, b) => String(this._ini(a)).length - String(this._ini(b)).length).map((p) => this._dot(p, "ov")).join("");
 
-    const chips = [`<button class="fchip ${f === "alle" ? "sel" : ""}" data-act="filter" data-f="alle">Alle</button>`]
-      .concat(kids.map((p) => `<button class="fchip ${f === p.name ? "sel" : ""}" data-act="filter" data-f="${esc(p.name)}">${esc(p.name)}</button>`)).join("");
+    // Mitgeben
+    this._packDone = this._packDone || {};
+    const pack = this._packList(off, col).filter((x) => match(x.owner) || (x.owner && x.owner.family));
+    const packHtml = pack.length ? `<section><h2>Mitgeben</h2><div class="hlist">${pack.map((x) => {
+      const done = !!this._packDone[x.k];
+      const c = (x.owner && x.owner.color) || "var(--fa-accent)";
+      return `<button class="hpack ${done ? "done" : ""}" data-act="hpack" data-k="${esc(x.k)}" role="checkbox" aria-checked="${done}" style="--pc:${esc(c)}">
+        <span class="hbox">${done ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>` : ""}</span>
+        <span class="t"><b>${esc(x.item)}</b><span class="s">${esc(x.sub)}</span></span>${this._dot(x.owner)}</button>`;
+    }).join("")}</div></section>` : "";
 
-    const nannyCards = today.nannies.map((i) => {
-      const nm = this._nannyName(i.title);
-      const c = this._nannyColor(nm);
-      return `<div class="nanny evbtn" data-act="evopen" data-k="${this._evKey(i)}" style="--nc:${esc(c)}"><div class="dot">${esc((nm[0] || "N").toUpperCase())}</div>
-        <div><div class="n">Betreuung: ${esc(nm ? "Nanny " + nm : i.title)} · ${this._fmtRange(i.t)}</div>${i.desc ? `<div class="s">${esc(i.desc)}</div>` : ""}</div></div>`;
-    }).join("");
-
-    const noneCard = today.none.length && !today.nannies.length
-      ? `<div class="hintcard"><div class="ic">—</div><div><div class="n">${off >= -1 && off <= 1 ? this._dayTitle(off) : "An diesem Tag"} keine Betreuung</div><div class="s">${esc(this._noneLabel())}</div></div></div>` : "";
-    const hints = noneCard + this._reminders(today, tomorrow, isToday).map((h) =>
-      `<div class="hintcard"><div class="ic">${h.icon}</div><div><div class="n">${esc(h.title)}</div><div class="s">${esc(h.sub)}</div></div></div>`).join("");
-
-    const shown = f === "alle" ? people : people.filter((p) => p.name === f);
-    const sections = shown.map((p) => {
-      const items = today.byPerson[p.name] || [];
-      if (!items.length && (f === "alle")) return "";
-      const rows = items.length ? items.map((i) => { const x = this._evExtra(i); return `<button class="ev evbtn ${isToday && !i.t.allDay && i.t.e < now ? "past" : ""}" data-act="evopen" data-k="${this._evKey(i)}"><div class="bar"></div>
-          <div><div class="n">${esc(i.title)}</div><div class="s">${i.t.allDay && (i.t.e - i.t.s) > 864e5 ? esc(this._fmtSpan(i.t)) : this._fmtRange(i.t)}${x ? " · " + x : ""}</div></div></button>`; }).join("")
-        : `<div class="empty">Keine Termine.</div>`;
-      return `<section class="person" style="--pc:${esc(p.color)}"><h2>${esc(p.name)}</h2><div class="list">${rows}</div></section>`;
-    }).join("");
-
+    // Termine: ganztägig zuerst, dann nach Uhrzeit; Betreuung als eigene Zeile
+    const items = col.all.filter((i) => !col.none.includes(i) && (match(i.owner) || (i.owner && i.owner.family && f === "alle") || col.nannies.includes(i)));
+    items.sort((a, b) => (a.t.allDay === b.t.allDay ? a.t.s - b.t.s : a.t.allDay ? -1 : 1));
+    let rows = "", nowDone = !isToday, lastAllDay = false;
+    for (const i of items) {
+      const nanny = col.nannies.includes(i);
+      const o = nanny ? { name: i.title, color: this._nannyColor(this._nannyName(i.title)), ini: (this._nannyName(i.title)[0] || "N").toUpperCase() } : i.owner;
+      if (lastAllDay && !i.t.allDay) rows += `<div class="hsep"></div>`;
+      lastAllDay = i.t.allDay;
+      if (!nowDone && !i.t.allDay && i.t.s > now) {
+        rows += `<div class="hnow"><span>${this._fmtTime(now)}</span><i></i></div>`;
+        nowDone = true;
+      }
+      const past = isToday && !i.t.allDay && i.t.e < now;
+      const multi = i.t.allDay && (i.t.e - i.t.s) > 864e5;
+      const timeCol = i.t.allDay ? `<span class="ht all">ganzer Tag</span>` : `<span class="ht">${this._fmtTime(i.t.s)}<small>${this._fmtTime(i.t.e)}</small></span>`;
+      const subParts = [];
+      if (multi) subParts.push(esc(this._fmtSpan(i.t)));
+      const loc = this._evLoc(i.ev);
+      if (loc) subParts.push(esc(loc));
+      const pk = this._evPack(i.ev);
+      if (pk) subParts.push("Einpacken: " + esc(pk));
+      if (nanny && i.desc) subParts.push(esc(i.desc.split("\n")[0]));
+      const important = /klassenarbeit|test|klausur|arbeit\b/i.test(i.title);
+      rows += `<button class="hev ${past ? "past" : ""}" data-act="evopen" data-k="${this._evKey(i)}">${timeCol}<span class="hbar" style="background:${esc(o.color || "var(--fa-accent)")}"></span>
+        <span class="t"><b>${important ? "❗ " : ""}${esc(nanny ? i.title : this._plainTitle(i))}</b>${subParts.length ? `<span class="s">${subParts.join(" · ")}</span>` : ""}</span>${this._dot(o)}</button>`;
+    }
+    if (!nowDone && items.length) rows += `<div class="hnow"><span>${this._fmtTime(now)}</span><i></i></div>`;
+    const noneCard = col.none.length && !col.nannies.length
+      ? `<div class="hint">${esc(this._noneLabel())}: an diesem Tag keine Betreuung.</div>` : "";
     const missing = people.filter((p) => !p.calendar).map((p) => p.name);
-    const anything = sections.trim() || nannyCards || hints;
 
     return `
-      <header class="dayhead"><div><div class="datehead">${esc(date)}</div><h1>${esc(title)}</h1></div>
-        <div class="daynav">
+      <div class="hpage">
+      <header class="hhead"><div><h1>${esc(this._dayTitle(off))}</h1><div class="sub">${esc(dateTxt)}</div></div>
+        <div class="hright">
+          <button class="hcircles" data-act="hfilter" aria-label="${fp ? "Filter: " + esc(fp.name) + " – ändern" : "Personen filtern"}">${circles}</button>
+          <span class="hdiv"></span>
           ${isToday ? "" : '<button class="todaybtn" data-act="day" data-d="0">Heute</button>'}
           <button class="arrow" data-act="day" data-d="-1" aria-label="Vorheriger Tag">‹</button>
           <button class="arrow" data-act="day" data-d="1" aria-label="Nächster Tag">›</button>
         </div></header>
-      <div class="fchips">${chips}</div>
-      ${nannyCards || hints ? `<div class="stack">${nannyCards}${hints}</div>` : ""}
-      <div class="day">${sections}</div>
-      ${!anything && !loading ? `<div class="empty">${isToday ? "Heute stehen" : "An diesem Tag stehen"} keine Termine an.</div>` : ""}
-      ${loading ? '<div class="empty">Lädt …</div>' : ""}
+      <div class="hgrid">
+        <div class="hcol">${this._wxBoxes(off)}${packHtml}</div>
+        <div class="hcol"><section><h2>Termine</h2>${noneCard}
+          ${rows ? `<div class="hlist">${rows}</div>` : (loading ? '<div class="empty">Lädt …</div>' : `<div class="empty">${isToday ? "Heute stehen" : "An diesem Tag stehen"} keine Termine an.</div>`)}
+        </section></div>
+      </div>
       ${this._evError ? `<div class="err">${esc(this._evError)}</div>` : ""}
       ${missing.length ? `<div class="hint">Noch kein Kalender verbunden: ${esc(missing.join(", "))}</div>` : ""}
-      <div class="ver">Family App ${VERSION}</div>`;
+      <div class="ver">Family App ${VERSION}</div>
+      </div>
+      <button class="hfab" data-act="evnew" aria-label="Neuer Termin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
+  }
+
+  _hFilterSheet() {
+    const f = this._filter || "alle";
+    const ppl = this._people().filter((p) => !p.family);
+    const btn = (key, label, dot) => `<button class="row hfrow ${f === key ? "sel" : ""}" data-act="hpick" data-f="${esc(key)}">${dot || ""}<span class="t"><span class="n">${esc(label)}</span></span>${f === key ? "✓" : ""}</button>`;
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Wessen Termine?">
+      <div class="sheet-head"><h3>Wessen Termine?</h3><button class="close" data-act="close">Fertig</button></div>
+      <div class="list">${btn("alle", "Alle", "")}${ppl.map((p) => btn(p.name, p.name, this._dot(p))).join("")}</div></div></div>`;
+  }
+
+  _newEvent() {
+    this._sheet = { kind: "evnew" };
+    this._formOpen = false;
+    this._render();
+    this._formOpen = true;
+  }
+
+  _evNewSheet() {
+    const names = this._people().map((p) => p.name);
+    const d = this._ymd(this._dayBounds(this._dayOffset));
+    const pre = this._filter && this._filter !== "alle" ? this._filter : (names.find((n) => (this._people().find((p) => p.name === n) || {}).family) || names[0]);
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neuer Termin">
+      <div class="sheet-head"><h3>Neuer Termin</h3><button class="close" data-act="vcancel">Abbrechen</button></div>
+      <div class="form">
+        <label>Titel<input id="ed-titel" placeholder="z. B. Zahnarzt"></label>
+        <label>Für<select id="ed-person">${names.map((n) => `<option ${n === pre ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+        <div class="two"><label>Beginn<input id="ed-datum" type="date" value="${esc(d)}"></label><label>Ende<input id="ed-bisdatum" type="date" value="${esc(d)}"></label></div>
+        <label class="chk"><input id="ed-ganz" type="checkbox"> ganztägig</label>
+        <div class="two" id="ed-zeiten"><label>Von (Uhrzeit)<input id="ed-von" type="time"></label><label>Bis (Uhrzeit)<input id="ed-bis" type="time"></label></div>
+        <label>Ort<input id="ed-ort"></label>
+        <label>Einpacken (mit Komma getrennt)<input id="ed-ein" placeholder="z. B. Sportzeug, 5 Euro"></label>
+        <div class="formerr"></div>
+        <button class="savebtn" data-act="evnewsave">Eintragen</button>
+      </div></div></div>`;
+  }
+
+  async _saveNewEvent() {
+    const r = this.shadowRoot;
+    const err = (m) => { const e = r.querySelector(".formerr"); if (e) e.textContent = m; };
+    const titel = r.querySelector("#ed-titel").value.trim();
+    const person = r.querySelector("#ed-person").value;
+    const allDay = r.querySelector("#ed-ganz").checked;
+    const d = r.querySelector("#ed-datum").value;
+    const d2 = r.querySelector("#ed-bisdatum").value || d;
+    const t1 = r.querySelector("#ed-von").value, t2 = r.querySelector("#ed-bis").value;
+    const ort = r.querySelector("#ed-ort").value.trim();
+    const ein = r.querySelector("#ed-ein").value.trim();
+    if (!titel) return err("Bitte einen Titel eingeben.");
+    if (!d) return err("Bitte ein Datum wählen.");
+    if (d2 < d) return err("Das Ende liegt vor dem Beginn.");
+    if (!allDay && !t1) return err("Bitte eine Uhrzeit wählen oder „ganztägig“ ankreuzen.");
+    let dtstart, dtend;
+    if (allDay) {
+      const e = new Date(d2 + "T00:00:00"); e.setDate(e.getDate() + 1);
+      dtstart = d; dtend = this._ymd(e);
+    } else {
+      dtstart = `${d}T${t1}:00`;
+      if (t2) dtend = `${d2}T${t2}:00`;
+      else { const e = new Date(`${d2}T${t1}:00`); e.setHours(e.getHours() + 1); dtend = `${this._ymd(e)}T${this._fmtTime(e)}:00`; }
+      if (dtend <= dtstart) return err("Das Ende liegt vor dem Beginn.");
+    }
+    const { cal, viaFamily } = this._personCal(person);
+    if (!cal) return err("Für diese Person gibt es keinen Kalender.");
+    const ev = { summary: (viaFamily && person && person !== "Familie" ? person + " " : "") + titel, dtstart, dtend };
+    if (ort) ev.location = ort;
+    if (ein) ev.description = "Einpacken: " + ein;
+    const btn = r.querySelector("[data-act=evnewsave]");
+    if (btn) { btn.disabled = true; btn.textContent = "Trägt ein …"; }
+    try {
+      await this._hass.callWS({ type: "calendar/event/create", entity_id: cal, event: ev });
+    } catch (e) {
+      console.error("Family App: Termin anlegen fehlgeschlagen", e);
+      if (btn) { btn.disabled = false; btn.textContent = "Eintragen"; }
+      return err("Das hat nicht geklappt: " + (e.message || e));
+    }
+    this._formOpen = false;
+    this._sheet = null;
+    this._loadEvents(true);
+    this._queue();
   }
 
   async _toggleMode(id) {

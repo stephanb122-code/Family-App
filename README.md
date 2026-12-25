@@ -99,6 +99,14 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - 0.15.2: Links werden gelesen (Dienst 0.3.1), Vorschau beim Einfügen, am Computer kein Foto-Knopf
 - 0.15.3: Hinweis „Es ist dunkel“ erst 30 Minuten vorher (`home.dark_hint_minutes`)
 
+**0.16.0 – Neue Seite „Heute“**
+- Kopf „Heute“/„Morgen“/Wochentag mit Datum klein, Personenfilter über die Kreise, Tagespfeile
+- Wetter Vormittag/Nachmittag aus der Stundenvorhersage
+- Mitgeben zum Abhaken (nicht gespeichert): „Einpacken:“ aus Terminen, Regeln `today.pack`, Erinnerungen `reminders`, Stundenplan
+- Termine: ganztägige oben, dann nach Uhrzeit, mit Personenkreis und „Jetzt“-Linie; Klassenarbeiten markiert
+- „+“ für neue Termine; Stundenplan-Kalender („Stundenplan <Name>“) erscheinen nicht als Termine, nur in Mitgeben; in Ferien und an Feiertagen nicht
+- Wischen zum Tageswechsel nur noch bei klar waagerechter Bewegung
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
@@ -128,6 +136,12 @@ allowance:
   start: 2027-W01                # erste Woche der Wochenliste (ISO-Woche)
   kids:
     - { name: Kind, list: todo.taschengeld_kind, amount: 3, color: "#1f8a7a" }
+today:
+  weather: weather.forecast_home     # sonst die erste Wetter-Entität
+  pack:                            # Mitgeben-Regeln: Titel enthält … → mitgeben
+    - { match: "schwimm", item: Schwimmsachen }
+    - { match: "musik", person: Kind, item: Klavierbuch }
+  # timetables: { Kind: calendar.stundenplan_kind }   # sonst Kalender namens „Stundenplan <Name>“
 household_color: "#8a6a3a"     # Farbe für Haushaltstermine in der Woche
 modes:                           # Schalter unter „Zuhause → Modus“
   - { entity: input_boolean.urlaubsmodus, name: Urlaubsmodus }
