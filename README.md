@@ -106,6 +106,7 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - Termine: ganztägige oben, dann nach Uhrzeit, mit Personenkreis und „Jetzt“-Linie; Klassenarbeiten markiert
 - „+“ für neue Termine; Stundenplan-Kalender („Stundenplan <Name>“) erscheinen nicht als Termine, nur in Mitgeben; in Ferien und an Feiertagen nicht
 - Wischen zum Tageswechsel nur noch bei klar waagerechter Bewegung
+- 0.16.1: Seitenleiste auf iPad/Computer steht beim Scrollen fest
 
 ## Einstellungen
 

@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.16.0";
+const VERSION = "0.16.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -56,6 +56,9 @@ const BASE_CSS = `
   .nav button[aria-current="page"] { color:var(--fa-accent); font-weight:600; }
   .nav button[disabled] { opacity:.45; cursor:default; }
   .nav svg { width:22px; height:22px; flex:none; }
+
+  /* Seitenleiste auf breiten Bildschirmen fest: bleibt beim Scrollen stehen (0.16.1) */
+  .wide .nav { position:sticky; top:0; align-self:flex-start; height:100vh; overflow-y:auto; z-index:3; }
 
   .wide .nav.md-rail { flex-direction:column; width:84px; padding:16px 0; gap:6px; align-items:center; background:var(--fa-card); }
   .wide .nav.md-rail button { flex-direction:column; gap:4px; font-size:12px; padding:4px 0; width:72px; }
