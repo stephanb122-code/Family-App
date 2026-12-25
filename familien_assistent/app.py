@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.4.2"
+VERSION = "0.4.3"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -325,7 +325,8 @@ class Assistent:
             "- Fehlen Uhrzeiten und sind unten keine Klingelzeiten bekannt, bitte in 'antwort' um die Klingelzeiten (die 1. Stunde beginnt um 8:30).",
             "- Nennt jemand Klingelzeiten (z. B. '1. 8:30–9:15, 2. 9:20–10:05'), gib sie in 'klingelzeiten' zurück.",
             "- Sagt jemand, welche Woche eine A-Woche ist, gib in 'a_woche' den Montag dieser Woche als JJJJ-MM-TT zurück.",
-            "- Korrigiert jemand einen offenen Stundenplan-Vorschlag, gib den vollständigen neuen Plan zurück und die alte ID in 'ersetzt'.",
+            "- Korrigiert jemand einen OFFENEN Stundenplan-Vorschlag, gib den vollständigen neuen Plan zurück und die alte ID in 'ersetzt'. "
+            "Übernommene Stundenpläne nie in 'ersetzt' eintragen; ein neues Foto ist ein neuer Plan.",
             "Antworte ausschließlich mit JSON in genau dieser Form, ohne weiteren Text:",
             '{"antwort": "", "zusammenfassung": "ein Satz", "ersetzt": [], "vorschlaege": [{"typ": "termin", "titel": "", "person": "", '
             '"start": "", "ende": "", "ganztaegig": false, "ort": "", "einpacken": [], "erinnerung": null, "wiederholung": "", '
@@ -607,6 +608,8 @@ class Assistent:
                 log.warning("Vorschlag %s nicht aus der Liste entfernt: %s", vid, err)
         if v is None:
             return False
+        if status == "ersetzt" and v.get("status") == "uebernommen":
+            return False  # schon Übernommenes bleibt übernommen
         v.update(status=status, von=von, entschieden=jetzt())
         self.speichern()
         return True
