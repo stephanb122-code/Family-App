@@ -114,6 +114,13 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - „In Kalender übernehmen“ (nur Eltern): wöchentliche Serien im Kalender „Stundenplan <Name>“ bis zum Tag vor den Sommerferien; ein alter Plan endet am Tag davor
 - Braucht den Familien-Assistenten ab 0.4.0 (merkt sich Klingelzeiten und A-Woche)
 
+**0.21.0 – Kranktage**
+- „+“ fragt: Termin oder Krank melden. Die Krankmeldung („<Name> krank“) kommt in den Kalender des Kindes.
+- Danach Frage „Ändert sich etwas bei der Nanny?“ (bleibt so · früher ab … · keine Nanny).
+- Aufgaben „<Name> in der Schule krankmelden (bis 8:30)“ mit Telefonnummer und „Entschuldigung für <Name> mitgeben“ (erscheint am ersten Schultag danach in „Mitgeben“).
+- „Heute“: Karte „<Name> ist krank“ mit Anrufen/Erledigt; morgens „Noch krank?“. Stundenplan und Schulsachen fallen an Kranktagen weg, Termine zeigen „krank – absagen?“.
+- Einstellungen: `school: {phone: "...", sick_deadline: "8:30"}`.
+
 **0.20.1** – Handy: Kopfzeile von „Heute“ und „Woche“ bleibt einzeilig (kleinere Kreise, „Zurück zu heute“ unter dem Datum).
 
 **0.20.0 – Familie als eigener Kreis, Mehrfachauswahl**

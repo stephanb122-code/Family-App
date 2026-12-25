@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.20.1";
+const VERSION = "0.21.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -440,6 +440,28 @@ const BASE_CSS = `
   .narrow .hcircles .hdot.sm { font-size:9px; }
   .narrow .hcircles .hdot.ov { margin-left:-6px; }
   .narrow .whead .arrow { width:36px; height:36px; font-size:22px; }
+  .wsick { border:0; border-radius:12px; padding:5px 10px; font-size:12px; font-weight:650; background:#fde4e4; color:#a12f2f; white-space:nowrap; }
+  .wad.sickad { background:#fde4e4; color:#a12f2f; }
+  .hsicks { display:flex; flex-direction:column; gap:10px; margin-bottom:16px; }
+  .hsick { display:flex; align-items:center; gap:12px; background:#fdecec; border-radius:16px; padding:12px 14px; }
+  .hsick.ask { background:var(--fa-card); }
+  .hsick .t { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .hsick b { font-size:15px; font-weight:650; }
+  .hsick .s { font-size:12px; color:var(--fa-mute); }
+  .hsbtn { border:0; border-radius:12px; padding:8px 12px; font-size:13px; font-weight:650; background:var(--fa-accent); color:#fff; text-decoration:none; white-space:nowrap; }
+  .hsbtn.ok { background:var(--fa-btn, #e8ecf2); color:var(--fa-ink); }
+  .narrow .hsick { flex-wrap:wrap; } .narrow .hsick .t { flex-basis:calc(100% - 50px); }
+  .narrow .hsick .hsbtn { flex:1; text-align:center; }
+  .kidpick { display:flex; gap:10px; flex-wrap:wrap; }
+  .kidbtn { display:flex; align-items:center; gap:8px; border:2px solid var(--fa-line); background:var(--fa-card); border-radius:14px; padding:8px 14px 8px 8px; font-size:15px; font-weight:600; color:var(--fa-ink); }
+  .kidbtn.sel { border-color:var(--fa-accent); background:color-mix(in srgb, var(--fa-accent) 10%, var(--fa-card)); }
+  .plusic { width:36px; height:36px; border-radius:12px; background:color-mix(in srgb, var(--fa-accent) 14%, var(--fa-card)); display:flex; align-items:center; justify-content:center; flex:none; }
+  .plusic.sick { background:#fde4e4; }
+  .plusic svg { width:20px; height:20px; fill:none; stroke:var(--fa-accent); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+  .plusic.sick svg { stroke:#c0392b; }
+  .hfrow .t .s { display:block; font-size:12px; color:var(--fa-mute); font-weight:400; }
+  .sntime { font:inherit; font-size:15px; border:1px solid var(--fa-line); border-radius:10px; padding:6px 8px; background:var(--fa-card); color:var(--fa-ink); }
+  @media (prefers-color-scheme: dark) { .wsick, .wad.sickad, .plusic.sick { background:#4a2323; color:#f5b5b5; } .hsick { background:#3a2222; } .hsick.ask { background:var(--fa-card); } .hsbtn { color:#0f141b; } .hsbtn.ok { color:var(--fa-ink); } }
   .wbans { display:flex; flex-direction:column; gap:8px; margin-bottom:14px; }
   .wban { border:0; background:var(--fa-card); border-radius:14px; padding:10px 14px; display:flex; align-items:center; gap:10px; text-align:left; color:inherit; box-shadow:inset 4px 0 0 var(--pc); }
   .wban b { font-size:14px; font-weight:650; flex:1; min-width:0; }
@@ -866,7 +888,14 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "hpick") { this._filter = []; this._queue(); }
     else if (act === "htoggle") { const n = el.dataset.f, cur = this._fSel(); this._filter = cur.includes(n) ? cur.filter((x) => x !== n) : cur.concat([n]); this._queue(); }
     else if (act === "hpack") { this._packDone = this._packDone || {}; this._packDone[el.dataset.k] = !this._packDone[el.dataset.k]; this._queue(); }
-    else if (act === "evnew") this._newEvent();
+    else if (act === "evnew") { this._sheet = { kind: "plus" }; this._queue(); }
+    else if (act === "evnewform") this._newEvent();
+    else if (act === "sicknew") this._openSick();
+    else if (act === "sickkid") this._openSick(el.dataset.n);
+    else if (act === "sicksave") this._saveSick();
+    else if (act === "sicknanny") this._applySickNanny(el.dataset.m);
+    else if (act === "sickext") this._sickExtend(el.dataset.n);
+    else if (act === "sickno") this._sickNo(el.dataset.n);
     else if (act === "tttake") this._ttTake(el.dataset.v);
     else if (act === "ttdrop") this._ttDrop(el.dataset.v);
     else if (act === "ttrun") this._ttRun();
@@ -1001,6 +1030,9 @@ class FamilyAppPanel extends HTMLElement {
     if (this._sheet.kind === "src") return this._srcSheet();
     if (this._sheet.kind === "hfilter") return this._hFilterSheet();
     if (this._sheet.kind === "wnanny") return this._wNannySheet();
+    if (this._sheet.kind === "plus") return this._plusSheet();
+    if (this._sheet.kind === "sick") return this._sickSheet();
+    if (this._sheet.kind === "sicknanny") return this._sickNannySheet();
     if (this._sheet.kind === "evnew") return this._evNewSheet();
     if (this._sheet.kind === "ttplan") return this._ttPlanSheet();
     if (this._sheet.kind === "who") return this._whoSheet();
@@ -1378,6 +1410,7 @@ class FamilyAppPanel extends HTMLElement {
   async _taskDone(uid) {
     try {
       await this._hass.callService("todo", "update_item", { entity_id: this._aCfg().tasks, item: uid, status: "completed" });
+      this._tasks = (this._tasks || []).filter((x) => x.uid !== uid);
       await this._loadAssist(true);
     } catch (err) { faAsk("Das hat nicht geklappt.", "OK", null); }
   }
@@ -2865,8 +2898,9 @@ class FamilyAppPanel extends HTMLElement {
       const wd = ((d.getDay() + 6) % 7) + 1;
       const holiday = hol ? (this._events[hol] || []).find((ev) => this._onDay(this._evTimes(ev), d)) : null;
       const items = [];
+      const sick = this._sickKids(off).filter((x) => match(x.owner));
       for (const i of col.all) {
-        if (col.none.includes(i)) continue;
+        if (col.none.includes(i) || this._isSickEv(i.ev)) continue;
         const nanny = col.nannies.includes(i);
         if (isMulti(i) && !(match(i.owner) || (i.owner && i.owner.family))) continue;
         if (!isMulti(i) && !nanny && !match(i.owner)) continue;
@@ -2880,7 +2914,7 @@ class FamilyAppPanel extends HTMLElement {
         else if (reminderRules.some((m) => i.title.toLowerCase().includes(m))) o = Object.assign({}, o, { color: house });
         items.push({ i, o, nanny });
       }
-      if (tt && !this._noSchool(off, col)) {
+      if (tt && !this._noSchool(off, col) && !this._sickOn(tt.person, off)) {
         const seenL = new Set();
         for (const l of this._lessons(off)) {
           const lk = (l.ev.uid || l.title) + "|" + l.t.s.getTime();
@@ -2889,7 +2923,7 @@ class FamilyAppPanel extends HTMLElement {
       }
       items.sort((a, b) => (a.i.t.allDay === b.i.t.allDay ? a.i.t.s - b.i.t.s : a.i.t.allDay ? -1 : 1));
       const missing = !holiday && !col.none.length && !col.nannies.length && !loading && needDays.includes(wd) && off >= 0 && off < 14;
-      days.push({ off, d, items, holiday, none: col.none.length > 0, nannies: col.nannies, missing, today: this._dayKey(off) === todayKey, past: off < 0 });
+      days.push({ off, d, items, sick, holiday, none: col.none.length > 0, nannies: col.nannies, missing, today: this._dayKey(off) === todayKey, past: off < 0 });
     }
     // nächste Ferien (nur wenn diese Woche keine laufen)
     const ferRe = new RegExp(this._tCfg().school_free || "ferien", "i");
@@ -2943,7 +2977,7 @@ class FamilyAppPanel extends HTMLElement {
       }
       if (!rows) rows = `<div class="wnote">frei</div>`;
       return `<section class="wcard ${x.today ? "today" : ""} ${x.past ? "past" : ""}">
-        <div class="wch"><span class="wbadge"><small>${esc(wdShort(x.d))}</small><b>${x.d.getDate()}</b></span><span class="wname">${esc(name)}</span>${x.missing ? chip(x) : ""}</div>
+        <div class="wch"><span class="wbadge"><small>${esc(wdShort(x.d))}</small><b>${x.d.getDate()}</b></span><span class="wname">${esc(name)}</span>${x.sick.map((k) => `<button class="wsick" data-act="evopen" data-k="${this._evKey(k)}">${esc(k.person.name)} krank</button>`).join("")}${x.missing ? chip(x) : ""}</div>
         <div class="wrows">${rows}</div></section>`;
     }).join("");
 
@@ -2980,6 +3014,7 @@ class FamilyAppPanel extends HTMLElement {
       if (x.holiday) h += `<div class="wad note">${esc(x.holiday.summary || "Feiertag")}</div>`;
       if (x.none && !x.nannies.length) h += `<div class="wad note">${esc(this._noneLabel())}</div>`;
       for (const n of x.nannies) h += `<button class="wad" data-act="evopen" data-k="${this._evKey(n)}" style="--pc:${esc(this._nannyColor(this._nannyName(n.title)))}">${esc(this._nannyName(n.title) || n.title)} ${n.t.allDay ? "" : this._fmtTime(n.t.s).slice(0, 2).replace(/^0/, "") + "–" + this._fmtTime(n.t.e).slice(0, 2).replace(/^0/, "")}</button>`;
+      for (const k of x.sick) h += `<button class="wad sickad" data-act="evopen" data-k="${this._evKey(k)}">${esc(k.person.name)} krank</button>`;
       if (x.missing) h += chip(x, true);
       for (const it of x.items) if (it.i.t.allDay && !it.nanny) h += `<button class="wad full" data-act="evopen" data-k="${this._evKey(it.i)}" style="--pc:${esc(it.o.color || "var(--fa-accent)")}">${esc(this._plainTitle(it.i))}</button>`;
       return `<div class="wlane">${h}</div>`;
@@ -3380,6 +3415,254 @@ class FamilyAppPanel extends HTMLElement {
     this._queue();
   }
 
+  /* ---------- Kranktage ---------- */
+  _sCfg() { return this._cfg().school || {}; }
+  _isSickEv(ev) { return /^Krankmeldung/.test(String(ev.description || "")) || /^\S+ krank$/i.test(String(ev.summary || "").trim()); }
+  _kids() {
+    const t = this._ttCals().map((x) => x.person).filter((p) => p && p.calendar);
+    return t.length ? t : this._people().filter((p) => !p.family && p.calendar);
+  }
+  // Krankmeldung einer Person an einem Tag (aus ihrem eigenen Kalender)
+  _sickOn(p, off) {
+    if (!p || !p.calendar) return null;
+    const day = this._dayBounds(off);
+    const ev = (this._events[p.calendar] || []).find((e) => this._isSickEv(e) && this._onDay(this._evTimes(e), day));
+    return ev ? { ev, t: this._evTimes(ev), title: String(ev.summary || ""), desc: ev.description || "", person: p, owner: p, cal: p.calendar } : null;
+  }
+  _sickKids(off) { return this._kids().map((p) => this._sickOn(p, off)).filter(Boolean); }
+  _isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
+  // erster Schultag in [fromYmd, toYmd] (Wochenende, Ferien, Feiertage übersprungen)
+  async _firstSchoolDay(fromYmd, toYmd) {
+    let free = new Set();
+    try { free = await this._schoolFreeDays(fromYmd, toYmd); } catch (_) {}
+    const d = new Date(fromYmd + "T00:00:00"), end = new Date(toYmd + "T00:00:00");
+    for (; d <= end; d.setDate(d.getDate() + 1)) if (!this._isWeekend(d) && !free.has(this._ymd(d))) return this._ymd(d);
+    return null;
+  }
+  _fmtShort(ymd) { const d = new Date(ymd + "T00:00:00"); return `${d.getDate()}.${d.getMonth() + 1}.`; }
+  _plusDays(ymd, n) { const d = new Date(ymd + "T00:00:00"); d.setDate(d.getDate() + n); return this._ymd(d); }
+
+  _plusSheet() {
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neu">
+      <div class="sheet-head"><h3>Neu</h3><button class="close" data-act="close">Abbrechen</button></div>
+      <div class="list">
+        <button class="row hfrow" data-act="evnewform"><span class="plusic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><span class="t"><span class="n">Termin</span><span class="s">für eine Person oder die Familie</span></span></button>
+        <button class="row hfrow" data-act="sicknew"><span class="plusic sick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/></svg></span><span class="t"><span class="n">Krank melden</span><span class="s">ein Kind bleibt zu Hause</span></span></button>
+      </div></div></div>`;
+  }
+
+  _sickSheet() {
+    const sh = this._sheet, kids = this._kids();
+    if (!sh.kid && kids.length) sh.kid = kids[0].name;
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Krank melden">
+      <div class="sheet-head"><h3>Krank melden</h3><button class="close" data-act="vcancel">Abbrechen</button></div>
+      <div class="form">
+        <div class="kidpick">${kids.map((p) => `<button class="kidbtn ${sh.kid === p.name ? "sel" : ""}" data-act="sickkid" data-n="${esc(p.name)}">${this._dot(p)}<span>${esc(p.name)}</span></button>`).join("")}</div>
+        <div class="two"><label>Krank ab<input id="sk-von" type="date" value="${esc(sh.von)}"></label><label>voraussichtlich bis<input id="sk-bis" type="date" value="${esc(sh.bis)}"></label></div>
+        <div class="s">Wird in ${esc(sh.kid || "")}s Kalender eingetragen. Ist das Ende offen, gilt es erst einmal für einen Tag – am nächsten Morgen fragt die App nach.</div>
+        <div class="formerr"></div>
+        <button class="savebtn" data-act="sicksave">Krank melden</button>
+      </div></div></div>`;
+  }
+
+  async _saveSick() {
+    const r = this.shadowRoot, sh = this._sheet;
+    const err = (m) => { const e = r.querySelector(".formerr"); if (e) e.textContent = m; };
+    const von = r.querySelector("#sk-von").value, bis = r.querySelector("#sk-bis").value || von;
+    const p = this._kids().find((k) => k.name === sh.kid);
+    if (!p) return err("Bitte ein Kind wählen.");
+    if (!von) return err("Bitte ein Datum wählen.");
+    if (bis < von) return err("Das Ende liegt vor dem Beginn.");
+    const btn = r.querySelector("[data-act=sicksave]");
+    if (btn) { btn.disabled = true; btn.textContent = "Trägt ein …"; }
+    try {
+      await this._hass.callWS({ type: "calendar/event/create", entity_id: p.calendar,
+        event: { summary: `${p.name} krank`, dtstart: von, dtend: this._plusDays(bis, 1), description: "Krankmeldung" } });
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = "Krank melden"; }
+      return err("Das hat nicht geklappt: " + (e.message || e));
+    }
+    this._formOpen = false;
+    this._sheet = null;
+    this._queue();
+    await this._sickTasks(p, von, bis);
+    this._loadEvents(true, Math.min(0, this._offOf(von)), 8);
+    this._askSickNanny(p, von, bis);
+  }
+
+  _offOf(ymd) { return Math.round((new Date(ymd + "T00:00:00") - this._dayBounds(0)) / 864e5); }
+
+  // Aufgaben: in der Schule krankmelden (erster Schultag) und Entschuldigung (erster Schultag danach)
+  async _sickTasks(p, von, bis, extend) {
+    const list = this._aCfg().tasks;
+    if (!list || !this._hass.states[list]) return;
+    const today = this._ymd(this._dayBounds(0));
+    const first = await this._firstSchoolDay(von < today ? today : von, bis);
+    const phone = this._sCfg().phone, by = this._sCfg().sick_deadline || "8:30";
+    try {
+      if (first && !extend && !this._hasTask(`${p.name} in der Schule krankmelden`, first))
+        await this._hass.callService("todo", "add_item", { entity_id: list, item: `${p.name} in der Schule krankmelden (bis ${by})`, due_date: first, description: phone ? "Tel. " + phone : "" });
+      const back = await this._firstSchoolDay(this._plusDays(bis, 1), this._plusDays(bis, 30));
+      if (back) {
+        const old = (this._tasks || []).find((x) => x.summary.startsWith(`Entschuldigung für ${p.name}`));
+        const desc = `krank ${von === bis ? this._fmtShort(von) : this._fmtShort(von) + "–" + this._fmtShort(bis)}`;
+        if (old) await this._hass.callService("todo", "update_item", { entity_id: list, item: old.uid, due_date: back, description: desc });
+        else await this._hass.callService("todo", "add_item", { entity_id: list, item: `Entschuldigung für ${p.name} mitgeben`, due_date: back, description: desc });
+      }
+      await this._loadTasks(true);
+    } catch (e) { console.warn("Family App: Aufgaben zur Krankmeldung", e); }
+  }
+  // offene Familienaufgaben (für Krankmeldung und Mitgeben), höchstens jede Minute neu
+  async _loadTasks(force) {
+    const id = this._aCfg().tasks;
+    if (!id || !this._hass || !this._hass.callWS || !this._hass.states[id] || this._tBusy) return;
+    const stamp = this._hass.states[id].last_updated;
+    if (!force && this._tStamp === stamp && Date.now() - (this._tAt || 0) < 60000) return;
+    this._tBusy = true; this._tStamp = stamp; this._tAt = Date.now();
+    try {
+      const t = await this._hass.callWS({ type: "todo/item/list", entity_id: id });
+      this._tasks = (t.items || []).filter((x) => x.status === "needs_action");
+    } catch (e) { console.warn("Family App: Aufgaben nicht geladen", e); }
+    this._tBusy = false;
+    this._queue();
+  }
+  _hasTask(prefix, due) { return (this._tasks || []).some((x) => x.summary.startsWith(prefix) && (!due || x.due === due)); }
+
+  _askSickNanny(p, von, bis) {
+    const need = this._nannyDays();
+    const today = this._ymd(this._dayBounds(0));
+    let any = false;
+    for (let d = von < today ? today : von; d <= bis; d = this._plusDays(d, 1)) {
+      const wd = ((new Date(d + "T00:00:00").getDay() + 6) % 7) + 1;
+      if (need.includes(wd)) any = true;
+    }
+    if (!any || !this._familyCal()) return;
+    this._sheet = { kind: "sicknanny", name: p.name, von: von < today ? today : von, bis };
+    this._queue();
+  }
+
+  _sickNannySheet() {
+    const sh = this._sheet;
+    const span = sh.von === sh.bis ? this._fmtShort(sh.von) : `${this._fmtShort(sh.von)}–${this._fmtShort(sh.bis)}`;
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Nanny">
+      <div class="sheet-head"><h3>Ändert sich etwas bei der Nanny?</h3><button class="close" data-act="close">Schließen</button></div>
+      <div class="s" style="margin:0 0 12px;color:var(--fa-mute);font-size:13px">${esc(sh.name)} ist krank (${esc(span)}).</div>
+      <div class="list">
+        <button class="row hfrow" data-act="close"><span class="t"><span class="n">Bleibt so</span></span></button>
+        <div class="row hfrow"><span class="t"><span class="n">Früher kommen ab</span></span><input id="sn-ab" type="time" value="08:00" class="sntime"><button class="pickbtn" style="--pc:var(--fa-accent)" data-act="sicknanny" data-m="early">Ändern</button></div>
+        <button class="row hfrow" data-act="sicknanny" data-m="none"><span class="t"><span class="n">${esc(this._noneLabel())}</span><span class="s">Nanny-Termine an diesen Tagen löschen</span></span></button>
+      </div></div></div>`;
+  }
+
+  async _applySickNanny(mode) {
+    const sh = this._sheet, cal = this._familyCal();
+    const ab = mode === "early" ? (this.shadowRoot.querySelector("#sn-ab") || {}).value : null;
+    if (mode === "early" && !ab) return;
+    this._sheet = null; this._queue();
+    const prefix = ((this._cfg().nanny || {}).prefix || "Nanny").toLowerCase();
+    const need = this._nannyDays();
+    const from = new Date(sh.von + "T00:00:00"), to = new Date(this._plusDays(sh.bis, 1) + "T00:00:00");
+    let changed = 0;
+    try {
+      const evs = await this._hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`) || [];
+      for (let d = sh.von; d <= sh.bis; d = this._plusDays(d, 1)) {
+        const day = new Date(d + "T00:00:00");
+        const mine = evs.filter((e) => String(e.summary || "").toLowerCase().startsWith(prefix) && e.start && e.start.dateTime && this._onDay(this._evTimes(e), day));
+        for (const e of mine) {
+          const del = { type: "calendar/event/delete", entity_id: cal, uid: e.uid };
+          if (e.recurrence_id) del.recurrence_id = e.recurrence_id;
+          if (mode === "early") {
+            const end = this._evTimes(e).e;
+            if (`${d}T${ab}` >= `${d}T${this._fmtTime(end)}`) continue;
+            await this._hass.callWS(del);
+            const ev = { summary: e.summary, dtstart: `${d}T${ab}:00`, dtend: `${d}T${this._fmtTime(end)}:00` };
+            if (e.description) ev.description = e.description;
+            await this._hass.callWS({ type: "calendar/event/create", entity_id: cal, event: ev });
+          } else await this._hass.callWS(del);
+          changed++;
+        }
+        const wd = ((day.getDay() + 6) % 7) + 1;
+        if (mode === "none" && need.includes(wd) && !evs.some((e) => String(e.summary || "").toLowerCase().startsWith(this._noneLabel().toLowerCase()) && this._onDay(this._evTimes(e), day)))
+          await this._hass.callWS({ type: "calendar/event/create", entity_id: cal, event: { summary: this._noneLabel(), dtstart: d, dtend: this._plusDays(d, 1) } });
+      }
+    } catch (e) {
+      console.error("Family App: Nanny ändern", e);
+      faAsk("Die Nanny-Termine konnten nicht geändert werden.", "OK", null);
+      return;
+    }
+    if (mode === "early" && !changed) faAsk("An diesen Tagen ist keine Nanny eingetragen – es wurde nichts geändert.", "OK", null);
+    this._loadEvents(true, Math.min(0, this._offOf(sh.von)), 8);
+    if (this._page === "woche") this._loadWeek(true);
+  }
+
+  // „Noch krank?“: Krankmeldung endete vor dem heutigen Schultag
+  _sickAsk() {
+    const now = new Date();
+    if (now.getHours() >= 12) return [];
+    const today = this._dayBounds(0);
+    if (this._isWeekend(today)) return [];
+    const out = [];
+    for (const p of this._kids()) {
+      if (this._sickOn(p, 0)) continue;
+      const key = `fa-sickq-${p.name}-${this._ymd(today)}`;
+      try { if (localStorage.getItem(key)) continue; } catch (_) {}
+      const ev = (this._events[p.calendar] || []).find((e) => {
+        if (!this._isSickEv(e)) return false;
+        const t = this._evTimes(e);
+        if (t.e > today) return false;
+        for (const d = new Date(t.e); d < today; d.setDate(d.getDate() + 1)) if (!this._isWeekend(d)) return false;
+        return true;
+      });
+      if (ev) out.push({ p, ev, key });
+    }
+    return out;
+  }
+
+  async _sickExtend(name) {
+    const a = this._sickAsk().find((x) => x.p.name === name);
+    if (!a) return;
+    const today = this._ymd(this._dayBounds(0));
+    const t = this._evTimes(a.ev);
+    try {
+      await this._hass.callWS({ type: "calendar/event/delete", entity_id: a.p.calendar, uid: a.ev.uid });
+      await this._hass.callWS({ type: "calendar/event/create", entity_id: a.p.calendar,
+        event: { summary: a.ev.summary, dtstart: this._ymd(t.s), dtend: this._plusDays(today, 1), description: a.ev.description || "Krankmeldung" } });
+      await this._sickTasks(a.p, this._ymd(t.s), today, true);
+    } catch (e) {
+      console.error("Family App: Krankmeldung verlängern", e);
+      faAsk("Das hat nicht geklappt.", "OK", null);
+      return;
+    }
+    this._loadEvents(true, -4, 6);
+  }
+  _sickNo(name) {
+    const a = this._sickAsk().find((x) => x.p.name === name);
+    if (a) try { localStorage.setItem(a.key, "1"); } catch (_) {}
+    this._sickDismiss = Object.assign(this._sickDismiss || {}, { [name]: true });
+    this._queue();
+  }
+
+  // Karten oben auf „Heute“
+  _sickCards(off) {
+    if (off !== 0) return "";
+    let h = "";
+    const today = this._ymd(this._dayBounds(0));
+    for (const s of this._sickKids(0)) {
+      const task = (this._tasks || []).find((x) => x.summary.startsWith(`${s.person.name} in der Schule krankmelden`) && (!x.due || x.due <= today));
+      const phone = this._sCfg().phone;
+      h += `<div class="hsick">${this._dot(s.person)}<div class="t"><b>${esc(s.person.name)} ist krank</b>
+        ${task ? `<span class="s">${esc(task.summary.replace(`${s.person.name} in der Schule `, "In der Schule "))}</span>` : ""}</div>
+        ${task ? `${phone ? `<a class="hsbtn" href="tel:${esc(String(phone).replace(/[^\d+]/g, ""))}">Anrufen</a>` : ""}<button class="hsbtn ok" data-act="taskdone" data-uid="${esc(task.uid)}">Erledigt</button>` : ""}</div>`;
+    }
+    for (const a of this._sickAsk()) {
+      if ((this._sickDismiss || {})[a.p.name]) continue;
+      h += `<div class="hsick ask">${this._dot(a.p)}<div class="t"><b>${esc(a.p.name)} noch krank?</b><span class="s">krank gemeldet bis ${esc((() => { const l = new Date(this._evTimes(a.ev).e); l.setDate(l.getDate() - 1); return l.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "numeric" }); })())}</span></div>
+        <button class="hsbtn" data-act="sickext" data-n="${esc(a.p.name)}">Ja, heute auch</button><button class="hsbtn ok" data-act="sickno" data-n="${esc(a.p.name)}">Nein</button></div>`;
+    }
+    return h ? `<div class="hsicks">${h}</div>` : "";
+  }
+
+
   _tCfg() { return this._cfg().today || {}; }
 
   // Stundenplan-Kalender: Einstellung today.timetables {Name: calendar.x} oder Kalender namens „Stundenplan <Name>“
@@ -3436,7 +3719,14 @@ class FamilyAppPanel extends HTMLElement {
     };
     const fam = this._people().find((p) => p.family) || { name: "Familie", color: "var(--fa-accent)" };
     const evs = col.all.filter((i) => !col.none.includes(i));
-    const lessons = this._noSchool(off, col) ? [] : this._lessons(off);
+    const lessons = this._noSchool(off, col) ? [] : this._lessons(off).filter((l) => !this._sickOn(l.person, off));
+    const ymd = this._ymd(this._dayBounds(off));
+    for (const t of this._tasks || []) {
+      const m = /^Entschuldigung für (\S+)/.exec(t.summary || "");
+      if (!m || t.due !== ymd) continue;
+      const kid = this._people().find((p) => p.name === m[1]);
+      add(kid || fam, "Entschuldigung für die Schule", t.description || "nach der Krankheit");
+    }
     for (const i of evs.concat(lessons)) {
       const title = i.lesson ? i.title : this._plainTitle(i);
       const when = i.t.allDay ? "" : " · " + this._fmtTime(i.t.s);
@@ -3524,6 +3814,8 @@ class FamilyAppPanel extends HTMLElement {
   _heute() {
     const off = this._dayOffset;
     if (!this._loadedDays[this._dayKey(off)]) this._loadEvents();
+    if (off === 0 && !this._loadedDays[this._dayKey(-4)]) this._loadEvents(false, -4, 4);   // für „Noch krank?“
+    this._loadTasks();
     const people = this._people();
     const now = new Date();
     const isToday = off === 0;
@@ -3567,6 +3859,7 @@ class FamilyAppPanel extends HTMLElement {
       const pk = this._evPack(i.ev);
       if (pk) subParts.push("Einpacken: " + esc(pk));
       if (nanny && i.desc) subParts.push(esc(i.desc.split("\n")[0]));
+      if (!i.t.allDay && !nanny && i.owner && !i.owner.family && this._sickOn(i.owner, off)) subParts.unshift("krank – absagen?");
       const important = /klassenarbeit|test|klausur|arbeit\b/i.test(i.title);
       rows += `<button class="hev ${past ? "past" : ""}" data-act="evopen" data-k="${this._evKey(i)}">${timeCol}<span class="hbar" style="background:${esc(o.color || "var(--fa-accent)")}"></span>
         <span class="t"><b>${important ? "❗ " : ""}${esc(nanny ? i.title : this._plainTitle(i))}</b>${subParts.length ? `<span class="s">${subParts.join(" · ")}</span>` : ""}</span>${this._dot(o)}</button>`;
@@ -3587,6 +3880,7 @@ class FamilyAppPanel extends HTMLElement {
           <button class="arrow" data-act="day" data-d="-1" aria-label="Vorheriger Tag">‹</button>
           <button class="arrow" data-act="day" data-d="1" aria-label="Nächster Tag">›</button>
         </div></header>
+      ${this._sickCards(off)}
       <div class="hgrid">
         <div class="hcol">${this._wxBoxes(off)}${packHtml}</div>
         <div class="hcol"><section><h2>Termine</h2>${noneCard}
@@ -3624,6 +3918,18 @@ class FamilyAppPanel extends HTMLElement {
     if (!s.length) return null;
     const hits = this._ttCals().filter((x) => x.person && s.includes(x.person.name));
     return hits.length === 1 ? hits[0] : null;
+  }
+
+  _openSick(kid) {
+    const r = this.shadowRoot, prev = this._sheet && this._sheet.kind === "sick" ? this._sheet : null;
+    const today = this._ymd(this._dayBounds(this._page === "heute" ? Math.max(0, this._dayOffset) : 0));
+    const v = (id, d) => { const e = r.querySelector(id); return (e && e.value) || d; };
+    this._sheet = { kind: "sick", kid: kid || (prev && prev.kid) || (this._fSel().length === 1 ? this._fSel()[0] : null),
+      von: prev ? v("#sk-von", prev.von) : today, bis: prev ? v("#sk-bis", prev.bis) : today };
+    if (this._sheet.kid && !this._kids().some((k) => k.name === this._sheet.kid)) this._sheet.kid = null;
+    this._formOpen = false;
+    this._render();
+    this._formOpen = true;
   }
 
   _newEvent() {
