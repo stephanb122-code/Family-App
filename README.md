@@ -114,6 +114,10 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - „In Kalender übernehmen“ (nur Eltern): wöchentliche Serien im Kalender „Stundenplan <Name>“ bis zum Tag vor den Sommerferien; ein alter Plan endet am Tag davor
 - Braucht den Familien-Assistenten ab 0.4.0 (merkt sich Klingelzeiten und A-Woche)
 
+**0.23.0 – Einstellungen in der App, Assistent: krank und absagen**
+- „Mehr → Einstellungen“: Personen (Kürzel, Farbe, Kalender, Stundenplan), Nanny (Nannys, Farben, Stundensätze, Standardzeit, Tage, Abrechnung an/aus), Schule, Mitgeben-Regeln und Erinnerungen, Zuhause, Taschengeld, Allgemein. Für alle änderbar; gespeichert in der To-do-Liste `todo.familien_app_einstellungen` (Abschnitt = Eintrag, Werte als JSON „Pfad → Wert“), überschreibt die Karteneinstellungen (`settings_list` ändert die Liste).
+- Assistent-Vorschläge „krank“ (wie „+ → Krank melden“) und „absage“ (einzelne Termine im Zeitraum löschen, Serie bleibt; Auswahl per Häkchen).
+
 **0.21.0 – Kranktage**
 - „+“ fragt: Termin oder Krank melden. Die Krankmeldung („<Name> krank“) kommt in den Kalender des Kindes.
 - Danach Frage „Ändert sich etwas bei der Nanny?“ (bleibt so · früher ab … · keine Nanny).

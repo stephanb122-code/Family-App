@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.21.0";
+const VERSION = "0.23.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -462,6 +462,36 @@ const BASE_CSS = `
   .hfrow .t .s { display:block; font-size:12px; color:var(--fa-mute); font-weight:400; }
   .sntime { font:inherit; font-size:15px; border:1px solid var(--fa-line); border-radius:10px; padding:6px 8px; background:var(--fa-card); color:var(--fa-ink); }
   @media (prefers-color-scheme: dark) { .wsick, .wad.sickad, .plusic.sick { background:#4a2323; color:#f5b5b5; } .hsick { background:#3a2222; } .hsick.ask { background:var(--fa-card); } .hsbtn { color:#0f141b; } .hsbtn.ok { color:var(--fa-ink); } }
+  .setsecs { display:flex; flex-direction:column; gap:10px; }
+  .setsec { background:var(--fa-card); border-radius:16px; overflow:hidden; }
+  .sethead { width:100%; border:0; background:none; display:flex; align-items:center; gap:12px; padding:14px 16px; text-align:left; color:inherit; }
+  .sethead .t { flex:1; display:flex; flex-direction:column; }
+  .sethead b { font-size:16px; font-weight:650; }
+  .sethead .s { font-size:12px; color:var(--fa-mute); }
+  .sethead .chev { color:var(--fa-mute); }
+  .setbody { padding:0 16px 16px; border-top:1px solid var(--fa-line); padding-top:14px; }
+  .setrow { border-bottom:1px solid var(--fa-line); padding-bottom:12px; margin-bottom:4px; display:flex; flex-direction:column; gap:8px; }
+  .setrowh { display:flex; align-items:center; gap:10px; }
+  .setlist { display:flex; flex-direction:column; gap:8px; }
+  .setline { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .setline input:not([type=color]):not([type=hidden]), .setline select { flex:1 1 110px; min-width:0; font:inherit; font-size:15px; border:1px solid var(--fa-line); border-radius:10px; padding:8px 10px; background:var(--fa-card); color:var(--fa-ink); }
+  .setline input[type=color], .form input[type=color] { width:44px; height:38px; padding:2px; border-radius:10px; border:1px solid var(--fa-line); background:var(--fa-card); }
+  .setline .inl { display:flex; align-items:center; gap:4px; font-size:13px; color:var(--fa-mute); flex:0 0 auto; }
+  .setline .inl input { width:70px; flex:0 0 70px !important; }
+  .setline .s { font-size:12px; color:var(--fa-mute); }
+  .setline.nl { display:grid; grid-template-columns:minmax(0,1fr) 44px 84px 36px; }
+  .setline.pl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px; padding-bottom:8px; border-bottom:1px solid var(--fa-line); }
+  .setline.pl [data-f=item] { grid-column:1 / span 2; }
+  .setline.pl .cbtn { grid-column:3; grid-row:1 / span 2; }
+  .setline.rl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 36px; }
+  .setline.nl .inl input { width:56px; flex:none !important; }
+  .setline .inl { flex-direction:row !important; }
+  .setdays { display:flex; flex-wrap:wrap; gap:10px; }
+  .cabs { display:flex; flex-direction:column; margin:4px 0 8px; border-top:1px solid var(--fa-line); }
+  .cabrow { display:flex; align-items:center; gap:10px; border:0; background:none; padding:8px 2px; text-align:left; color:inherit; font-size:14px; border-bottom:1px solid var(--fa-line); }
+  .cabrow > span:nth-child(2) { flex:1; font-weight:600; }
+  .cabrow .s { font-size:12px; color:var(--fa-mute); }
+  .cdate.sick b { color:#c0392b; }
   .wbans { display:flex; flex-direction:column; gap:8px; margin-bottom:14px; }
   .wban { border:0; background:var(--fa-card); border-radius:14px; padding:10px 14px; display:flex; align-items:center; gap:10px; text-align:left; color:inherit; box-shadow:inset 4px 0 0 var(--pc); }
   .wban b { font-size:14px; font-weight:650; flex:1; min-width:0; }
@@ -875,7 +905,7 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "scene") this._hass.callService("scene", "turn_on", { entity_id: el.dataset.id }).catch((e) => console.error(e));
     else if (act === "zheat") { this._heatOpenState = !this._heatOpen(); try { localStorage.setItem("family-app-heat-open", this._heatOpenState ? "1" : "0"); } catch (_) {} this._queue(); }
     else if (act === "zsys") { this._page = "mehr"; this._module = "system"; this._loadSystem(true); this._queue(); }
-    else if (act === "nav") { this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; if (this._page === "assistent") { this._chatScroll = true; this._loadAssist(true); } this._queue(); }
+    else if (act === "nav") { if (this._setOpen) { this._formOpen = false; this._setOpen = ""; } this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; if (this._page === "assistent") { this._chatScroll = true; this._loadAssist(true); } this._queue(); }
     else if (act === "day") this._goDay(Number(el.dataset.d));
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
     else if (act === "upl") this._pickFiles(el.dataset.k);
@@ -907,12 +937,17 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "evdel") this._deleteEvent();
     else if (act === "evsave") this._saveEvent();
     else if (act === "vtake") this._takeProposal(el.dataset.uid);
+    else if (act === "setopen") { this._setOpen = this._setOpen === el.dataset.k ? "" : el.dataset.k; this._formOpen = false; this._render(); this._formOpen = !!this._setOpen; }
+    else if (act === "setsave") this._setSave(el.dataset.k);
+    else if (act === "setadd") this._setAddRow(el.dataset.k);
+    else if (act === "setdel") { const row = el.closest(".setline"); if (row) row.remove(); }
+    else if (act === "abstoggle") { this._absOff = this._absOff || {}; const o = this._absOff[el.dataset.v] = this._absOff[el.dataset.v] || {}; o[el.dataset.i] = !o[el.dataset.i]; this._queue(); }
     else if (act === "vdrop") this._dropProposal(el.dataset.uid);
     else if (act === "vedit") this._editProposal(el.dataset.uid);
     else if (act === "vsave") this._saveEdit();
     else if (act === "vcancel") this._closeForm();
     else if (act === "taskdone") this._taskDone(el.dataset.uid);
-    else if (act === "module") { this._module = el.dataset.m || null; if (this._module === "taschengeld") this._loadLedger(true); if (this._module === "system") this._loadSystem(true); this._queue(); }
+    else if (act === "module") { this._formOpen = false; this._setOpen = ""; this._module = el.dataset.m || null; if (this._module === "taschengeld") this._loadLedger(true); if (this._module === "system") this._loadSystem(true); this._queue(); }
     else if (act === "sysref") this._loadSystem(true);
     else if (act === "sysall") { this._sysAll = Object.assign({}, this._sysAll, { [el.dataset.k]: !(this._sysAll || {})[el.dataset.k] }); this._queue(); }
     else if (act === "kid") { this._kid = el.dataset.k; this._queue(); }
@@ -1115,7 +1150,232 @@ class FamilyAppPanel extends HTMLElement {
   _isNarrow() { return this._mq.matches; }
 
   /* ---------- Seite „Heute“ ---------- */
-  _cfg() { return this._config || {}; }
+  /* ---------- Einstellungen (für alle änderbar, gespeichert in einer To-do-Liste) ---------- */
+  _setList() { return (this._config || {}).settings_list || "todo.familien_app_einstellungen"; }
+  async _loadSettings(force) {
+    const id = this._setList(), h = this._hass;
+    if (!h || !h.callWS || !h.states[id] || this._setBusy) return;
+    const stamp = h.states[id].last_updated;
+    if (!force && this._setStamp === stamp) return;
+    this._setBusy = true; this._setStamp = stamp;
+    try {
+      const t = await h.callWS({ type: "todo/item/list", entity_id: id });
+      const items = {}, vals = {};
+      for (const it of t.items || []) {
+        try { vals[it.summary] = JSON.parse(it.description || "{}"); items[it.summary] = it.uid; } catch (_) {}
+      }
+      this._settings = vals; this._setItems = items; this._setRev = (this._setRev || 0) + 1;
+    } catch (e) { console.warn("Family App: Einstellungen nicht geladen", e); }
+    this._setBusy = false;
+    this._queue();
+  }
+  // Grundeinstellungen der Karte, überschrieben durch die Einstellungen aus der App (Pfad → Wert)
+  _cfg() {
+    const base = this._config || {};
+    if (!this._settings) return base;
+    if (this._cfgC && this._cfgC.b === base && this._cfgC.r === this._setRev) return this._cfgC.c;
+    const c = JSON.parse(JSON.stringify(base));
+    for (const sec of Object.keys(this._settings)) {
+      const pairs = this._settings[sec] || {};
+      for (const path of Object.keys(pairs)) {
+        const parts = path.split(".");
+        let o = c;
+        for (let i = 0; i < parts.length - 1; i++) {
+          const k = parts[i];
+          if (Array.isArray(o)) { let el = o.find((x) => x && x.name === k); if (!el) { el = { name: k }; o.push(el); } o = el; continue; }
+          if (o[k] == null || typeof o[k] !== "object") o[k] = {};
+          o = o[k];
+        }
+        const last = parts[parts.length - 1];
+        if (Array.isArray(o)) { const el = o.find((x) => x && x.name === last); if (el) Object.assign(el, pairs[path]); }
+        else o[last] = pairs[path];
+      }
+    }
+    this._cfgC = { b: base, r: this._setRev, c };
+    return c;
+  }
+  async _saveSection(sec, pairs) {
+    const id = this._setList();
+    if (!this._hass.states[id]) { faAsk("Die Einstellungsliste fehlt in Home Assistant.", "OK", null); return false; }
+    const merged = Object.assign({}, (this._settings || {})[sec] || {}, pairs);
+    try {
+      const uid = (this._setItems || {})[sec];
+      if (uid) await this._hass.callService("todo", "update_item", { entity_id: id, item: uid, description: JSON.stringify(merged) });
+      else await this._hass.callService("todo", "add_item", { entity_id: id, item: sec, description: JSON.stringify(merged) });
+      this._settings = Object.assign({}, this._settings || {}, { [sec]: merged });
+      this._setRev = (this._setRev || 0) + 1;
+      await this._loadSettings(true);
+      return true;
+    } catch (e) {
+      console.error("Family App: Einstellung speichern", e);
+      faAsk("Das hat nicht geklappt: " + (e.message || e), "OK", null);
+      return false;
+    }
+  }
+
+  _einstellungen() {
+    this._loadSettings();
+    const c = this._cfg(), h = this._hass;
+    const back = `<button class="backlink" data-act="module" data-m="">‹ Mehr</button>`;
+    const open = this._setOpen || "";
+    const cals = Object.keys(h.states).filter((x) => x.startsWith("calendar.")).sort();
+    const calOpts = (sel) => `<option value="">– keiner –</option>` + cals.map((x) => `<option value="${esc(x)}" ${x === sel ? "selected" : ""}>${esc(h.states[x].attributes.friendly_name || x)}</option>`).join("");
+    const sec = (k, title, sub, body) => `<section class="setsec ${open === k ? "open" : ""}">
+      <button class="sethead" data-act="setopen" data-k="${k}"><span class="t"><b>${esc(title)}</b><span class="s">${esc(sub)}</span></span><span class="chev">${open === k ? "▾" : "▸"}</span></button>
+      ${open === k ? `<div class="setbody form" data-sec="${k}">${body}<div class="formerr"></div><button class="savebtn" data-act="setsave" data-k="${k}">Speichern</button></div>` : ""}</section>`;
+    const people = c.people || [];
+    const tts = (c.today || {}).timetables || {};
+    const nn = c.nanny || {};
+    const nannies = Object.keys(nn.colors || {});
+    const [nA, nB] = String(nn.default_time || "15:30-18:30").split("-");
+    const days = (nn.days || [1, 2, 3, 4, 5]).map(Number);
+    const sc = c.school || {}, td = c.today || {};
+    const states = ["Baden-Württemberg", "Bayern", "Berlin", "Brandenburg", "Bremen", "Hamburg", "Hessen", "Mecklenburg-Vorpommern", "Niedersachsen", "Nordrhein-Westfalen", "Rheinland-Pfalz", "Saarland", "Sachsen", "Sachsen-Anhalt", "Schleswig-Holstein", "Thüringen"];
+    const persOpts = (sel) => `<option value="">alle</option>` + people.filter((p) => !p.family).map((p) => `<option ${p.name === sel ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+    const rateId = (n) => `input_number.nanny_stundensatz_${String(n).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_")}`;
+    const auto = h.states["automation.nanny_abrechnung_freitags"];
+    const weathers = Object.keys(h.states).filter((x) => x.startsWith("weather.")).sort();
+    const al = c.allowance || {};
+    const pages = [["heute", "Heute"], ["woche", "Woche"], ["zuhause", "Zuhause"], ["assistent", "Assistent"], ["mehr", "Mehr"]];
+
+    const body = {
+      personen: people.map((p) => `<div class="setrow" data-person="${esc(p.name)}"><div class="setrowh">${this._dot(this._people().find((x) => x.name === p.name) || p)}<b>${esc(p.name)}</b></div>
+        <div class="two">${p.family ? "" : `<label>Kürzel<input data-f="ini" value="${esc(p.ini || "")}" maxlength="4"></label>`}<label>Farbe<input data-f="color" type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : "#4d6b8a")}"></label></div>
+        <label>Kalender<select data-f="calendar">${calOpts(p.calendar)}</select></label>
+        ${p.family ? "" : `<label>Stundenplan-Kalender<select data-f="timetable">${calOpts(tts[p.name])}</select></label>`}</div>`).join("")
+        + `<label>Farbe für Haushalt (z. B. Putzfrau)<input id="st-house" type="color" value="${esc(c.household_color || "#8a6a3a")}"></label>`,
+      nanny: `<div class="setlist" id="st-nannies">${nannies.map((n) => `<div class="setline nl" data-nanny="${esc(n)}"><input data-f="name" value="${esc(n)}" aria-label="Name"><input data-f="color" type="color" value="${esc(nn.colors[n])}" aria-label="Farbe">
+          ${h.states[rateId(n)] ? `<label class="inl"><input data-f="rate" type="number" step="0.5" min="0" value="${esc(h.states[rateId(n)].state)}" aria-label="Stundensatz"> €</label>` : `<span class="s">${h.user && h.user.is_admin ? "Satz: nach Speichern" : "Satz: Admin"}</span>`}
+          <button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`).join("")}</div>
+        <button class="pickbtn" style="--pc:var(--fa-accent)" data-act="setadd" data-k="nanny">+ Nanny</button>
+        <div class="two"><label>Standardzeit von<input id="st-na" type="time" value="${esc(nA || "15:30")}"></label><label>bis<input id="st-nb" type="time" value="${esc(nB || "18:30")}"></label></div>
+        <div class="s">Betreuung nötig an</div><div class="setdays">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((d, i) => `<label class="chk"><input type="checkbox" data-day="${i + 1}" ${days.includes(i + 1) ? "checked" : ""}> ${d}</label>`).join("")}</div>
+        <label>Text für „keine Nanny“<input id="st-none" value="${esc(nn.none_label || "Keine Nanny")}"></label>
+        ${auto ? `<label class="chk"><input id="st-auto" type="checkbox" ${auto.state === "on" ? "checked" : ""}> Abrechnung freitags um 18 Uhr als Aufgabe anlegen</label>` : ""}`,
+      schule: `<label>Telefon der Schule<input id="st-phone" type="tel" value="${esc(sc.phone || "")}"></label>
+        <label>Krankmelden bis (Uhrzeit)<input id="st-dl" value="${esc(sc.sick_deadline || "8:30")}"></label>
+        <label>Bundesland (Feiertage)<select id="st-land">${states.map((x) => `<option ${x === (td.state || "Berlin") ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+        <label>Schulfrei, wenn ein ganztägiger Termin so heißt (Wörter mit | trennen)<input id="st-free" value="${esc(td.school_free || "ferien|unterrichtsfrei|schulfrei")}"></label>`,
+      mitgeben: `<div class="s">Wenn ein Termin dieses Wort enthält, steht der Gegenstand in „Mitgeben“.</div>
+        <div class="setlist" id="st-pack">${(td.pack || []).map((r) => `<div class="setline pl"><input data-f="match" value="${esc(r.match)}" placeholder="Termin enthält" aria-label="Termin enthält"><select data-f="person" aria-label="Für">${persOpts(r.person)}</select><input data-f="item" value="${esc(r.item)}" placeholder="Mitgeben" aria-label="Mitgeben"><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`).join("")}</div>
+        <button class="pickbtn" style="--pc:var(--fa-accent)" data-act="setadd" data-k="pack">+ Regel</button>
+        <div class="s" style="margin-top:10px">Erinnerungen (stehen für den Tag vorher in den Aufgaben)</div>
+        <div class="setlist" id="st-rem">${(c.reminders || []).map((r) => `<div class="setline rl"><input data-f="match" value="${esc(r.match)}" placeholder="Termin enthält" aria-label="Termin enthält"><input data-f="text" value="${esc(r.text)}" placeholder="Erinnerung" aria-label="Erinnerung"><input type="hidden" data-f="icon" value="${esc(r.icon || "")}"><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`).join("")}</div>
+        <button class="pickbtn" style="--pc:var(--fa-accent)" data-act="setadd" data-k="rem">+ Erinnerung</button>`,
+      zuhause: `<label>Hinweis „Es ist dunkel“ so viele Minuten vorher zeigen<input id="st-dark" type="number" min="0" max="240" value="${esc((c.home || {}).dark_hint_minutes || 30)}"></label>
+        ${(c.modes || []).map((m) => `<div class="setrow" data-mode="${esc(m.entity)}"><label>Modus<input data-f="name" value="${esc(m.name || "")}"></label><label>Hinweis<input data-f="hint" value="${esc(m.hint || "")}"></label></div>`).join("")}`,
+      taschengeld: (al.kids || []).map((k) => `<label>${esc(k.name)}: Euro pro Woche<input data-kid="${esc(k.name)}" type="number" step="0.5" min="0" value="${esc(k.amount)}"></label>`).join("")
+        + `<label>Startwoche (z. B. 2027-W01)<input id="st-astart" value="${esc(al.start || "")}" pattern="\\d{4}-W\\d{1,2}"></label>`,
+      allgemein: `<label>Startseite der App<select id="st-start">${pages.map(([k, n]) => `<option value="${k}" ${k === (c.start_page || "heute") ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label>Wetter<select id="st-wx">${weathers.map((x) => `<option value="${esc(x)}" ${x === td.weather ? "selected" : ""}>${esc(h.states[x].attributes.friendly_name || x)}${h.states[x].state === "unavailable" ? " (nicht verfügbar)" : ""}</option>`).join("")}</select></label>
+        <div class="s">Family App ${VERSION}</div>`,
+    };
+    return `<header class="dayhead"><div><div class="datehead">${back}</div><h1>Einstellungen</h1></div></header>
+      <div class="setsecs">
+        ${sec("personen", "Familie & Personen", "Kürzel, Farben, Kalender", body.personen)}
+        ${sec("nanny", "Nanny", "Nannys, Stundensätze, Standardzeit, Abrechnung", body.nanny)}
+        ${sec("schule", "Schule", "Telefon, Krankmelden, Feiertage, schulfrei", body.schule)}
+        ${sec("mitgeben", "Mitgeben & Erinnerungen", "Regeln für die Mitgeben-Liste", body.mitgeben)}
+        ${sec("zuhause", "Zuhause", "Modi, Hinweis bei Dunkelheit", body.zuhause)}
+        ${al.kids && al.kids.length ? sec("taschengeld", "Taschengeld", "Betrag pro Woche, Startwoche", body.taschengeld) : ""}
+        ${sec("allgemein", "Allgemein", "Startseite, Wetter", body.allgemein)}
+      </div>
+      <div class="hint">Änderungen gelten für alle Geräte der Familie.</div>`;
+  }
+
+  _setAddRow(k) {
+    const r = this.shadowRoot;
+    const tpl = {
+      nanny: `<div class="setline nl" data-nanny=""><input data-f="name" placeholder="Name" aria-label="Name"><input data-f="color" type="color" value="#7a62b8" aria-label="Farbe"><span class="s">Satz später</span><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`,
+      pack: `<div class="setline pl"><input data-f="match" placeholder="Termin enthält" aria-label="Termin enthält"><select data-f="person" aria-label="Für"><option value="">alle</option>${(this._cfg().people || []).filter((p) => !p.family).map((p) => `<option>${esc(p.name)}</option>`).join("")}</select><input data-f="item" placeholder="Mitgeben" aria-label="Mitgeben"><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`,
+      rem: `<div class="setline rl"><input data-f="match" placeholder="Termin enthält" aria-label="Termin enthält"><input data-f="text" placeholder="Erinnerung" aria-label="Erinnerung"><input type="hidden" data-f="icon" value=""><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`,
+    }[k];
+    const box = r.querySelector(k === "nanny" ? "#st-nannies" : k === "pack" ? "#st-pack" : "#st-rem");
+    if (box && tpl) box.insertAdjacentHTML("beforeend", tpl);
+    this._formOpen = true;
+  }
+
+  async _setSave(k) {
+    const r = this.shadowRoot, h = this._hass, c = this._cfg();
+    const root = r.querySelector(`.setbody[data-sec="${k}"]`);
+    if (!root) return;
+    const err = (m) => { const e = root.querySelector(".formerr"); if (e) e.textContent = m; };
+    const val = (sel) => { const e = root.querySelector(sel); return e ? e.value.trim() : ""; };
+    const pairs = {};
+    const tasks = [];
+    if (k === "personen") {
+      for (const row of root.querySelectorAll("[data-person]")) {
+        const n = row.dataset.person, f = (x) => { const e = row.querySelector(`[data-f="${x}"]`); return e ? e.value.trim() : null; };
+        const o = { color: f("color"), color_dark: f("color"), calendar: f("calendar") || null };
+        if (f("ini") !== null) o.ini = f("ini") || null;
+        pairs["people." + n] = o;
+        if (f("timetable") !== null) pairs["today.timetables." + n] = f("timetable") || null;
+      }
+      pairs.household_color = val("#st-house");
+    } else if (k === "nanny") {
+      const colors = {}, dark = {};
+      for (const row of root.querySelectorAll("#st-nannies .setline")) {
+        const n = row.querySelector('[data-f="name"]').value.trim();
+        if (!n) continue;
+        const col = row.querySelector('[data-f="color"]').value;
+        colors[n] = col; dark[n] = col;
+        const rate = row.querySelector('[data-f="rate"]');
+        const rid = `input_number.nanny_stundensatz_${n.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_")}`;
+        if (rate && h.states[rid] && rate.value !== "" && Number(rate.value) !== Number(h.states[rid].state)) tasks.push(() => h.callService("input_number", "set_value", { entity_id: rid, value: Number(rate.value) }));
+        if (!h.states[rid] && h.user && h.user.is_admin) tasks.push(() => h.callWS({ type: "input_number/create", name: "Nanny Stundensatz " + n, min: 0, max: 100, step: 0.5, mode: "box", unit_of_measurement: "€/h", icon: "mdi:cash-clock" }));
+      }
+      if (!Object.keys(colors).length) return err("Mindestens eine Nanny eintragen.");
+      const a = val("#st-na"), b = val("#st-nb");
+      if (!a || !b || b <= a) return err("Bitte eine gültige Standardzeit eingeben.");
+      pairs["nanny.colors"] = colors; pairs["nanny.colors_dark"] = dark;
+      pairs["nanny.default_time"] = `${a}-${b}`;
+      pairs["nanny.days"] = Array.from(root.querySelectorAll("[data-day]")).filter((x) => x.checked).map((x) => Number(x.dataset.day));
+      pairs["nanny.none_label"] = val("#st-none") || "Keine Nanny";
+      const au = root.querySelector("#st-auto");
+      if (au && (au.checked !== (h.states["automation.nanny_abrechnung_freitags"].state === "on"))) tasks.push(() => h.callService("automation", au.checked ? "turn_on" : "turn_off", { entity_id: "automation.nanny_abrechnung_freitags" }));
+    } else if (k === "schule") {
+      pairs["school.phone"] = val("#st-phone");
+      pairs["school.sick_deadline"] = val("#st-dl") || "8:30";
+      pairs["today.state"] = val("#st-land");
+      pairs["today.school_free"] = val("#st-free") || "ferien|unterrichtsfrei|schulfrei";
+    } else if (k === "mitgeben") {
+      const pack = [], rem = [];
+      for (const row of root.querySelectorAll("#st-pack .setline")) {
+        const g = (x) => row.querySelector(`[data-f="${x}"]`).value.trim();
+        if (!g("match") || !g("item")) continue;
+        const o = { match: g("match").toLowerCase(), item: g("item") };
+        if (g("person")) o.person = g("person");
+        pack.push(o);
+      }
+      for (const row of root.querySelectorAll("#st-rem .setline")) {
+        const g = (x) => row.querySelector(`[data-f="${x}"]`).value.trim();
+        if (!g("match") || !g("text")) continue;
+        rem.push({ match: g("match"), text: g("text"), icon: g("icon") || undefined });
+      }
+      pairs["today.pack"] = pack; pairs.reminders = rem;
+    } else if (k === "zuhause") {
+      pairs["home.dark_hint_minutes"] = Math.max(0, Number(val("#st-dark") || 30));
+      pairs.modes = (c.modes || []).map((m) => {
+        const row = root.querySelector(`[data-mode="${m.entity}"]`);
+        return row ? Object.assign({}, m, { name: row.querySelector('[data-f="name"]').value.trim() || m.name, hint: row.querySelector('[data-f="hint"]').value.trim() }) : m;
+      });
+    } else if (k === "taschengeld") {
+      for (const inp of root.querySelectorAll("[data-kid]")) pairs["allowance.kids." + inp.dataset.kid] = { amount: Number(inp.value || 0) };
+      const st = val("#st-astart");
+      if (st && !/^\d{4}-W\d{1,2}$/.test(st)) return err("Startwoche bitte als z. B. 2027-W01 angeben.");
+      if (st) pairs["allowance.start"] = st;
+    } else if (k === "allgemein") {
+      pairs.start_page = val("#st-start");
+      if (val("#st-wx")) pairs["today.weather"] = val("#st-wx");
+    }
+    const btn = root.querySelector("[data-act=setsave]");
+    if (btn) { btn.disabled = true; btn.textContent = "Speichert …"; }
+    try { for (const t of tasks) await t(); } catch (e) { console.warn("Family App: Einstellung", e); }
+    const ok = await this._saveSection(k, pairs);
+    if (btn) { btn.disabled = false; btn.textContent = ok ? "Gespeichert ✓" : "Speichern"; }
+    if (ok) { this._wx = null; this._wxAt = 0; setTimeout(() => { this._formOpen = false; this._render(); this._formOpen = !!this._setOpen && this._module === "einstellungen"; }, 900); }
+  }
+
 
   _people() {
     // Personen samt Kalender und Farbe kommen aus den Einstellungen (Dashboard-Karte)
@@ -1351,6 +1611,34 @@ class FamilyAppPanel extends HTMLElement {
     const v = override || (this._proposals || []).find((x) => x.uid === uid);
     if (!v) return;
     try {
+      if (v.typ === "krank") {
+        const p = this._schoolKids().find((k) => k.name === v.person) || this._people().find((k) => k.name === v.person && k.calendar && !k.family);
+        if (!p) throw new Error("Für " + (v.person || "?") + " gibt es keinen Kalender.");
+        const von = String(v.start || this._ymd(new Date())).slice(0, 10), bis = String(v.ende || von).slice(0, 10) < von ? von : String(v.ende || von).slice(0, 10);
+        await this._hass.callWS({ type: "calendar/event/create", entity_id: p.calendar,
+          event: { summary: `${p.name} krank`, dtstart: von, dtend: this._plusDays(bis, 1), description: ["Krankmeldung", ...this._srcLines(v)].join("\n") } });
+        if (v.uid) await this._hass.callService("todo", "remove_item", { entity_id: c.proposals, item: v.uid });
+        await this._decide(v, "uebernommen");
+        await this._loadAssist(true);
+        await this._sickAfter(p, von, bis);
+        return;
+      }
+      if (v.typ === "absage") {
+        const off = (this._absOff || {})[v.vid] || {};
+        const list = (v.termine || []).filter((t, i) => !off[i]);
+        if (!list.length) throw new Error("Es ist kein Termin ausgewählt.");
+        for (const t of list) {
+          const del = { type: "calendar/event/delete", entity_id: t.cal, uid: t.uid };
+          if (t.recurrence_id) del.recurrence_id = t.recurrence_id;
+          await this._hass.callWS(del);
+        }
+        if (v.uid) await this._hass.callService("todo", "remove_item", { entity_id: c.proposals, item: v.uid });
+        await this._decide(v, "uebernommen");
+        this._loadedDays = {};
+        this._loadEvents(true);
+        await this._loadAssist(true);
+        return;
+      }
       if (v.typ === "aufgabe") {
         const data = { entity_id: c.tasks, item: (v.person && v.person !== "Familie" ? v.person + ": " : "") + v.titel };
         if (v.faellig) data.due_date = v.faellig;
@@ -1588,6 +1876,7 @@ class FamilyAppPanel extends HTMLElement {
   }
 
   _cCard(v, p, status, von) {
+    if (v.typ === "krank" || v.typ === "absage") return this._cCardSpecial(v, p, status, von);
     const isTask = v.typ === "aufgabe";
     const color = this._pColor(v.person);
     const title = esc(v.titel || v.summary || "");
@@ -1623,6 +1912,38 @@ class FamilyAppPanel extends HTMLElement {
         ${extra.map((x) => `<span class="x">${x}</span>`).join("")}</span></div>
       <div class="cbtns"><button class="actbtn" data-act="vtake" data-uid="${uid}">Übernehmen</button>
         <button class="actbtn ghost" data-act="vedit" data-uid="${uid}">Ändern</button>
+        <button class="cbtn" data-act="vdrop" data-uid="${uid}" aria-label="Verwerfen">✕</button></div></div>`;
+  }
+
+  _cCardSpecial(v, p, status, von) {
+    const color = this._pColor(v.person);
+    const who = esc(v.person || "Familie");
+    const fd = (x) => { const d = new Date(String(x).slice(0, 10) + "T00:00:00"); return isFinite(d) ? d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }) : ""; };
+    const span = v.start ? (String(v.ende || v.start).slice(0, 10) > String(v.start).slice(0, 10) ? `${fd(v.start)} – ${fd(v.ende)}` : fd(v.start)) : "";
+    const krank = v.typ === "krank";
+    const title = krank ? `${who} krank` : `Absagen: ${esc(v.titel || "")}`;
+    if (status !== "offen" || !p) {
+      const by = von ? " · von " + esc(von) : "";
+      const txt = status === "uebernommen" ? `✓ ${krank ? "eingetragen" : "abgesagt"}${by}` : status === "verworfen" ? `verworfen${by}` : status === "ersetzt" ? "durch neuen Vorschlag ersetzt" : "nicht mehr offen";
+      return `<div class="cdone ${esc(status)}" style="--pc:${esc(color)}"><span class="bar"></span><span class="t"><b>${title}</b>
+        <span class="s">${krank ? "" : who + " · "}${esc(span)}</span><span class="st">${txt}</span></span></div>`;
+    }
+    const uid = esc(p.uid);
+    let body = "";
+    if (!krank) {
+      const off = (this._absOff || {})[v.vid] || {};
+      const ts = v.termine || [];
+      body = ts.length ? `<div class="cabs">${ts.map((t, i) => {
+        const d = new Date(t.start.length > 10 ? t.start : t.start + "T00:00:00");
+        const when = isFinite(d) ? d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }) + (t.start.length > 10 ? " · " + this._fmtTime(d) : "") : t.start;
+        const on = !off[i];
+        return `<button class="cabrow" data-act="abstoggle" data-v="${esc(v.vid)}" data-i="${i}" role="checkbox" aria-checked="${on}"><span class="hfbox ${on ? "on" : ""}">${on ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>' : ""}</span><span>${esc(t.summary)}</span><span class="s">${esc(when)}</span></button>`;
+      }).join("")}</div>` : `<div class="s" style="padding:6px 0">Im Zeitraum habe ich keinen passenden Termin gefunden.</div>`;
+    }
+    return `<div class="ccard"><div class="ctop"><span class="cdate ${krank ? "sick" : ""}"><small>${krank ? "KRANK" : "AB"}</small><b>${krank ? "✚" : "✕"}</b><small></small></span><span class="t"><b>${title}</b>
+        <span class="s">${esc(span)}${krank ? "" : ` · <span style="color:${esc(color)};font-weight:600">${who}</span>`}</span>
+        ${krank ? `<span class="x">Kalender, Aufgaben zum Krankmelden und zur Entschuldigung, Frage zur Nanny</span>` : ""}</span></div>${body}
+      <div class="cbtns">${krank || (v.termine || []).length ? `<button class="actbtn" data-act="vtake" data-uid="${uid}">${krank ? "Eintragen" : "Absagen"}</button>` : ""}
         <button class="cbtn" data-act="vdrop" data-uid="${uid}" aria-label="Verwerfen">✕</button></div></div>`;
   }
 
@@ -1857,6 +2178,7 @@ class FamilyAppPanel extends HTMLElement {
   _mehr() {
     if (this._module === "taschengeld") return this._taschengeld();
     if (this._module === "system") return this._system();
+    if (this._module === "einstellungen") return this._einstellungen();
     const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin);
     if (admin) this._loadSystem();
     const mods = [
@@ -1865,7 +2187,7 @@ class FamilyAppPanel extends HTMLElement {
       ["ordner", "Familienordner", "🗂️", "kommt später", false],
       ["garten", "Garten", "🌱", "kommt später", false],
       ["aquarium", "Aquarium", "🐟", "kommt später", false],
-      ["einstellungen", "Einstellungen", "⚙️", "kommt später", false],
+      ["einstellungen", "Einstellungen", "⚙️", "Personen, Nanny, Schule, Mitgeben", true],
     ];
     if (admin) mods.push(["system", "System", "🩺", this._sysSummaryText(), true]);
     return `<header><div><h1>Mehr</h1></div></header>
@@ -3418,7 +3740,7 @@ class FamilyAppPanel extends HTMLElement {
   /* ---------- Kranktage ---------- */
   _sCfg() { return this._cfg().school || {}; }
   _isSickEv(ev) { return /^Krankmeldung/.test(String(ev.description || "")) || /^\S+ krank$/i.test(String(ev.summary || "").trim()); }
-  _kids() {
+  _schoolKids() {
     const t = this._ttCals().map((x) => x.person).filter((p) => p && p.calendar);
     return t.length ? t : this._people().filter((p) => !p.family && p.calendar);
   }
@@ -3429,7 +3751,7 @@ class FamilyAppPanel extends HTMLElement {
     const ev = (this._events[p.calendar] || []).find((e) => this._isSickEv(e) && this._onDay(this._evTimes(e), day));
     return ev ? { ev, t: this._evTimes(ev), title: String(ev.summary || ""), desc: ev.description || "", person: p, owner: p, cal: p.calendar } : null;
   }
-  _sickKids(off) { return this._kids().map((p) => this._sickOn(p, off)).filter(Boolean); }
+  _sickKids(off) { return this._schoolKids().map((p) => this._sickOn(p, off)).filter(Boolean); }
   _isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
   // erster Schultag in [fromYmd, toYmd] (Wochenende, Ferien, Feiertage übersprungen)
   async _firstSchoolDay(fromYmd, toYmd) {
@@ -3452,7 +3774,7 @@ class FamilyAppPanel extends HTMLElement {
   }
 
   _sickSheet() {
-    const sh = this._sheet, kids = this._kids();
+    const sh = this._sheet, kids = this._schoolKids();
     if (!sh.kid && kids.length) sh.kid = kids[0].name;
     return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Krank melden">
       <div class="sheet-head"><h3>Krank melden</h3><button class="close" data-act="vcancel">Abbrechen</button></div>
@@ -3469,7 +3791,7 @@ class FamilyAppPanel extends HTMLElement {
     const r = this.shadowRoot, sh = this._sheet;
     const err = (m) => { const e = r.querySelector(".formerr"); if (e) e.textContent = m; };
     const von = r.querySelector("#sk-von").value, bis = r.querySelector("#sk-bis").value || von;
-    const p = this._kids().find((k) => k.name === sh.kid);
+    const p = this._schoolKids().find((k) => k.name === sh.kid);
     if (!p) return err("Bitte ein Kind wählen.");
     if (!von) return err("Bitte ein Datum wählen.");
     if (bis < von) return err("Das Ende liegt vor dem Beginn.");
@@ -3485,8 +3807,13 @@ class FamilyAppPanel extends HTMLElement {
     this._formOpen = false;
     this._sheet = null;
     this._queue();
+    await this._sickAfter(p, von, bis);
+  }
+
+  async _sickAfter(p, von, bis) {
     await this._sickTasks(p, von, bis);
     this._loadEvents(true, Math.min(0, this._offOf(von)), 8);
+    if (this._page === "woche") this._loadWeek(true);
     this._askSickNanny(p, von, bis);
   }
 
@@ -3602,7 +3929,7 @@ class FamilyAppPanel extends HTMLElement {
     const today = this._dayBounds(0);
     if (this._isWeekend(today)) return [];
     const out = [];
-    for (const p of this._kids()) {
+    for (const p of this._schoolKids()) {
       if (this._sickOn(p, 0)) continue;
       const key = `fa-sickq-${p.name}-${this._ymd(today)}`;
       try { if (localStorage.getItem(key)) continue; } catch (_) {}
@@ -3926,7 +4253,7 @@ class FamilyAppPanel extends HTMLElement {
     const v = (id, d) => { const e = r.querySelector(id); return (e && e.value) || d; };
     this._sheet = { kind: "sick", kid: kid || (prev && prev.kid) || (this._fSel().length === 1 ? this._fSel()[0] : null),
       von: prev ? v("#sk-von", prev.von) : today, bis: prev ? v("#sk-bis", prev.bis) : today };
-    if (this._sheet.kid && !this._kids().some((k) => k.name === this._sheet.kid)) this._sheet.kid = null;
+    if (this._sheet.kid && !this._schoolKids().some((k) => k.name === this._sheet.kid)) this._sheet.kid = null;
     this._formOpen = false;
     this._render();
     this._formOpen = true;
@@ -4026,6 +4353,7 @@ class FamilyAppPanel extends HTMLElement {
 
   _render() {
     if (!this._hass) return;
+    this._loadSettings();
     if (!this._page) {
       try {
         const sp = new URLSearchParams(location.search), hm = /quelle=([A-Za-z0-9]+)/.exec(location.hash || "");

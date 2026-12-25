@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.4.3"
+VERSION = "0.5.0"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -313,6 +313,13 @@ class Assistent:
             "- Fragt jemand etwas, das nichts mit Terminen oder Aufgaben zu tun hat, sag freundlich, dass du daraus Termine und Aufgaben machst.",
             "- Bezieht sich die Nachricht auf einen offenen Vorschlag aus dem Verlauf (Korrektur oder Ergänzung), mach einen neuen, "
             "vollständigen Vorschlag und trage die alte Vorschlags-ID in 'ersetzt' ein.",
+            "Krank und Absagen (wichtig):",
+            "- Ist ein Kind krank oder bleibt es krank zu Hause ('Marten ist heute krank', 'Mara bleibt bis Mittwoch zu Hause'), "
+            "mache EINEN Vorschlag mit typ 'krank': person, start = erster Tag, ende = letzter Tag (beide JJJJ-MM-TT, ende inklusiv). "
+            "Ohne Zeitangabe gilt nur heute (start = ende = heute). Keine Termine oder Aufgaben dafür.",
+            "- Soll ein BESTEHENDER Termin ausfallen ('Mara geht die nächsten 2 Wochen nicht zum Gesang', 'Zahnarzt am Freitag fällt aus'), "
+            "mache EINEN Vorschlag mit typ 'absage': person, titel = Art des Termins wie im Kalender (z. B. 'Gesang'), "
+            "start und ende = Zeitraum (JJJJ-MM-TT, ende inklusiv). Keinen neuen Termin dafür.",
             "Stundenplan (wichtig):",
             "- Ist der Inhalt ein Stundenplan einer Schule, mache KEINE Termine und keine vorschlaege daraus, sondern fülle 'stundenplan' "
             "(person, ab = erster gültiger Tag JJJJ-MM-TT falls genannt sonst leer). 'tage' ist SEHR KOMPAKT: je Wochentag (Mo, Di, Mi, Do, Fr) "
@@ -330,7 +337,8 @@ class Assistent:
             "Antworte ausschließlich mit JSON in genau dieser Form, ohne weiteren Text:",
             '{"antwort": "", "zusammenfassung": "ein Satz", "ersetzt": [], "vorschlaege": [{"typ": "termin", "titel": "", "person": "", '
             '"start": "", "ende": "", "ganztaegig": false, "ort": "", "einpacken": [], "erinnerung": null, "wiederholung": "", '
-            '"notiz": ""}, {"typ": "aufgabe", "titel": "", "person": "", "faellig": "", "notiz": ""}], '
+            '"notiz": ""}, {"typ": "aufgabe", "titel": "", "person": "", "faellig": "", "notiz": ""}, '
+            '{"typ": "krank", "person": "", "start": "", "ende": ""}, {"typ": "absage", "titel": "", "person": "", "start": "", "ende": ""}], '
             '"stundenplan": null, "klingelzeiten": [], "a_woche": null}',
             'Form von stundenplan, falls einer erkannt wurde: {"person": "", "ab": "", "tage": {"Mo": "1 Mathe | 2 Mathe", "Di": "…"}}; '
             'klingelzeiten: [[1, "08:30", "09:15"], [2, "09:20", "10:05"]]. Halte die antwort bei einem Stundenplan kurz.',
@@ -564,9 +572,16 @@ class Assistent:
         typ = (v.get("typ") or "termin").lower()
         titel = (v.get("titel") or "Ohne Titel").strip()
         person = (v.get("person") or "Familie").strip()
+        termine = None
         if typ == "aufgabe":
             when = v.get("faellig") or ""
             summary = f"Aufgabe: {titel}" + (f" (bis {when})" if when else "")
+        elif typ == "krank":
+            titel = "krank"
+            summary = f"Krank: {v.get('start') or ''} bis {v.get('ende') or v.get('start') or ''}"
+        elif typ == "absage":
+            termine = await self.termine_finden(titel, person, v.get("start"), v.get("ende"))
+            summary = f"Absage: {titel} ({len(termine)} Termine)"
         else:
             when = (v.get("start") or "").replace("T", " ")
             summary = f"Termin: {titel}" + (f" ({when})" if when else "")
@@ -578,15 +593,62 @@ class Assistent:
         entry.update({"v": 2, "vid": vid, "msg": msg_id, "typ": typ, "titel": titel, "person": person,
                       "quelle": quelle.get("label"), "q": q, "datei": quelle.get("datei"),
                       "zusammenfassung": zusammenfassung, "eingang": jetzt()})
+        if termine is not None:
+            entry["termine"] = termine
         await self.service("todo", "add_item", {
             "entity_id": self.opt.get("vorschlaege_liste"),
             "item": summary[:250],
             "description": json.dumps(entry, ensure_ascii=False),
         })
         kurzform = {k: entry.get(k) for k in ("vid", "typ", "titel", "person", "start", "ende", "ganztaegig", "ort",
-                                              "einpacken", "erinnerung", "wiederholung", "faellig", "notiz")}
+                                              "einpacken", "erinnerung", "wiederholung", "faellig", "notiz", "termine")}
         kurzform["status"] = "offen"
         return kurzform
+
+    async def termine_finden(self, titel, person, start, ende):
+        """Bestehende Termine für eine Absage: passender Titel, passende Person, im Zeitraum (ende inklusiv)."""
+        try:
+            von = dt.date.fromisoformat(str(start)[:10])
+        except Exception:
+            von = dt.date.today()
+        try:
+            bis = dt.date.fromisoformat(str(ende)[:10])
+        except Exception:
+            bis = von
+        if bis < von:
+            bis = von
+        wort = (titel or "").strip().lower()
+        pers = (person or "Familie").strip()
+        namen = [n for n, _ in self.people()]
+        out, seen = [], set()
+        for name, cal in self.people():
+            try:
+                evs = await self.ha("GET", f"/calendars/{cal}?start={von.isoformat()}T00:00:00&end={(bis + dt.timedelta(days=1)).isoformat()}T00:00:00") or []
+            except Exception as err:
+                log.info("Kalender %s nicht gelesen: %s", cal, err)
+                continue
+            for e in evs:
+                summ = (e.get("summary") or "").strip()
+                low = summ.lower()
+                if not wort or wort not in low or "stundenplan" in (e.get("description") or "").lower():
+                    continue
+                # Person: eigener Kalender oder Familientermin, der mit dem Namen beginnt
+                if pers != "Familie":
+                    eigen = name == pers
+                    im_titel = low.startswith(pers.lower() + " ")
+                    fremd = any(low.startswith(n.lower() + " ") for n in namen if n != pers)
+                    if not (eigen or im_titel) or (not eigen and fremd):
+                        continue
+                st = e.get("start") or {}
+                beginn = st.get("dateTime") or st.get("date") or ""
+                key = (e.get("uid"), e.get("recurrence_id"), beginn)
+                if key in seen:
+                    continue
+                seen.add(key)
+                out.append({"cal": cal, "uid": e.get("uid"), "recurrence_id": e.get("recurrence_id"),
+                            "start": beginn, "summary": summ})
+        out.sort(key=lambda x: x["start"])
+        return out[:30]
 
     async def todo_items(self):
         res = await self.service("todo", "get_items", {"entity_id": self.opt.get("vorschlaege_liste")}, response=True)
