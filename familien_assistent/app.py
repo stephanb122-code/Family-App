@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -314,11 +314,13 @@ class Assistent:
             "- Bezieht sich die Nachricht auf einen offenen Vorschlag aus dem Verlauf (Korrektur oder Ergänzung), mach einen neuen, "
             "vollständigen Vorschlag und trage die alte Vorschlags-ID in 'ersetzt' ein.",
             "Stundenplan (wichtig):",
-            "- Ist der Inhalt ein Stundenplan einer Schule, mache KEINE Termine daraus, sondern fülle 'stundenplan' "
-            "(person, ab = erster gültiger Tag JJJJ-MM-TT falls genannt sonst leer, stunden = je Unterrichtsstunde tag 1=Mo…5=Fr, "
-            "stunde = Nummer, fach in normaler Schreibweise ohne Abkürzung wenn eindeutig, raum, von/bis HH:MM falls auf dem Plan, "
-            "woche 'A' oder 'B' nur wenn die Stunde nur in dieser Woche ist, sonst leer). Pausen weglassen.",
-            "- Stehen auf dem Plan Klingelzeiten (Stunde mit Uhrzeit), gib sie zusätzlich in 'klingelzeiten' an.",
+            "- Ist der Inhalt ein Stundenplan einer Schule, mache KEINE Termine und keine vorschlaege daraus, sondern fülle 'stundenplan' "
+            "(person, ab = erster gültiger Tag JJJJ-MM-TT falls genannt sonst leer). 'stunden' ist eine KOMPAKTE Liste, je Unterrichtsstunde "
+            "ein Array [tag, stunde, fach, raum, woche] mit tag 1=Mo…5=Fr, stunde = Nummer wie auf dem Plan (auch 0), "
+            "fach so wie auf dem Plan (Abkürzungen nur ausschreiben, wenn eindeutig, z. B. Ma → Mathe), raum oder \"\", "
+            "woche \"A\"/\"B\" nur wenn die Stunde nur in dieser Woche ist, sonst \"\".",
+            "- Keine Einträge für Pausen, Essen/Mittag und Freizeit/Betreuung – nur Unterricht und AGs.",
+            "- Stehen auf dem Plan Uhrzeiten je Stunde, gib sie NUR in 'klingelzeiten' an, kompakt als [stunde, \"HH:MM\", \"HH:MM\"] – nicht in jeder Stunde wiederholen.",
             "- Ist unklar, für welches Kind der Plan ist, frag in 'antwort' nach und setze person leer.",
             "- Fehlen Uhrzeiten und sind unten keine Klingelzeiten bekannt, bitte in 'antwort' um die Klingelzeiten (die 1. Stunde beginnt um 8:30).",
             "- Nennt jemand Klingelzeiten (z. B. '1. 8:30–9:15, 2. 9:20–10:05'), gib sie in 'klingelzeiten' zurück.",
@@ -329,8 +331,8 @@ class Assistent:
             '"start": "", "ende": "", "ganztaegig": false, "ort": "", "einpacken": [], "erinnerung": null, "wiederholung": "", '
             '"notiz": ""}, {"typ": "aufgabe", "titel": "", "person": "", "faellig": "", "notiz": ""}], '
             '"stundenplan": null, "klingelzeiten": [], "a_woche": null}',
-            'Form von stundenplan, falls einer erkannt wurde: {"person": "", "ab": "", "stunden": [{"tag": 1, "stunde": 1, '
-            '"fach": "", "raum": "", "von": "", "bis": "", "woche": ""}]}; klingelzeiten: [{"stunde": 1, "von": "08:30", "bis": "09:15"}]',
+            'Form von stundenplan, falls einer erkannt wurde: {"person": "", "ab": "", "stunden": [[1, 1, "Mathe", "", ""], [1, 2, "Mathe", "", ""]]}; '
+            'klingelzeiten: [[1, "08:30", "09:15"], [2, "09:20", "10:05"]]. Halte die antwort bei einem Stundenplan kurz.',
         ]
         if self.schule.get("klingel"):
             teile.append("Bekannte Klingelzeiten der Schule: " + "; ".join(
@@ -430,8 +432,31 @@ class Assistent:
         m = re.match(r"^\s*(\d{1,2})[:.](\d{2})", str(x or ""))
         return f"{int(m.group(1)):02d}:{m.group(2)}" if m else ""
 
+    @staticmethod
+    def kompakt(result):
+        """Kompakte Listen (Arrays) aus der KI-Antwort in Dictionaries umwandeln."""
+        kz = []
+        for x in result.get("klingelzeiten") or []:
+            if isinstance(x, (list, tuple)) and len(x) >= 3:
+                kz.append({"stunde": x[0], "von": x[1], "bis": x[2]})
+            elif isinstance(x, dict):
+                kz.append(x)
+        result["klingelzeiten"] = kz
+        sp = result.get("stundenplan")
+        if isinstance(sp, dict):
+            st = []
+            for x in sp.get("stunden") or []:
+                if isinstance(x, (list, tuple)) and len(x) >= 3:
+                    x = list(x) + [""] * 7
+                    st.append({"tag": x[0], "stunde": x[1], "fach": x[2], "raum": x[3], "woche": x[4], "von": x[5], "bis": x[6]})
+                elif isinstance(x, dict):
+                    st.append(x)
+            sp["stunden"] = st
+        return result
+
     def schule_merken(self, result):
         """Klingelzeiten und A-Woche merken; True, wenn sich etwas geändert hat."""
+        self.kompakt(result)
         changed = False
         kz = list(result.get("klingelzeiten") or [])
         sp = result.get("stundenplan") or {}
@@ -472,8 +497,8 @@ class Assistent:
         kl = self.schule.get("klingel") or {}
         fehlt = 0
         for x in stunden:
-            nr = str(x.get("stunde") or "")
-            if not x.get("von") and nr in kl:
+            nr = str(x.get("stunde")) if x.get("stunde") is not None else ""
+            if nr in kl:
                 x["von"], x["bis"] = kl[nr]
             if not x.get("von") or not x.get("bis"):
                 fehlt += 1
@@ -486,10 +511,10 @@ class Assistent:
                 tag, nr = int(x.get("tag")), int(x.get("stunde"))
             except Exception:
                 continue
-            if not 1 <= tag <= 6 or not (x.get("fach") or "").strip():
+            if not 1 <= tag <= 6 or not str(x.get("fach") or "").strip():
                 continue
             woche = str(x.get("woche") or "").strip().upper()[:1]
-            stunden.append({"tag": tag, "stunde": nr, "fach": x["fach"].strip()[:40], "raum": str(x.get("raum") or "").strip()[:20],
+            stunden.append({"tag": tag, "stunde": nr, "fach": str(x["fach"]).strip()[:40], "raum": str(x.get("raum") or "").strip()[:20],
                             "von": self.uhrzeit(x.get("von")), "bis": self.uhrzeit(x.get("bis")), "woche": woche if woche in ("A", "B") else ""})
         stunden.sort(key=lambda x: (x["tag"], x["stunde"]))
         fehlt = self.stunden_fuellen(stunden)
@@ -508,8 +533,7 @@ class Assistent:
                 before = sp.get("fehlende_zeiten")
                 sp["fehlende_zeiten"] = self.stunden_fuellen(sp.get("stunden") or [])
                 sp["a_woche"] = self.schule.get("a_woche")
-                if sp["fehlende_zeiten"] != before:
-                    n += 1
+                n += 1
         if n:
             self.speichern()
         return n
