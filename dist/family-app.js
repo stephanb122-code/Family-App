@@ -7,9 +7,11 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.19.1";
+const VERSION = "0.20.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
+const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
+
 const THEME_CSS = `
   :host {
     --fa-bg: #f3f5f8;
@@ -278,6 +280,11 @@ const BASE_CSS = `
   .hfab svg { width:28px; height:28px; fill:none; stroke:#fff; stroke-width:2.2; stroke-linecap:round; }
   .hfrow { width:100%; border:0; background:none; text-align:left; display:flex; align-items:center; gap:12px; color:inherit; }
   .hfrow.sel { font-weight:700; }
+  .hdot.fam svg { width:100%; height:100%; display:block; }
+  .hfbox { width:22px; height:22px; border-radius:6px; border:2px solid var(--fa-line); flex:none; display:flex; align-items:center; justify-content:center; }
+  .hfbox.on { background:var(--fa-accent); border-color:var(--fa-accent); }
+  .hfbox svg { width:15px; height:15px; fill:none; stroke:#fff; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  @media (prefers-color-scheme: dark) { .hfbox svg { stroke:#0f141b; } }
   .hpage { padding-bottom:80px; }
   @media (prefers-color-scheme: dark) { .hfab svg, .hbox svg { stroke:#0f141b; } .hdot { color:#0f141b; } }
   .ccard.tt { gap:10px; }
@@ -651,7 +658,7 @@ class FamilyAppPanel extends HTMLElement {
     this._page = null;        // wird aus der Einstellung start_page gesetzt
     this._events = {};        // entity_id -> Liste der Termine (heute und morgen)
     this._evLoaded = 0;
-    this._filter = "alle";
+    this._filter = [];      // Personenfilter (Namen); leer = alle
     this._dayOffset = 0;      // 0 = heute, -1 = gestern, 1 = morgen …
     this._loadedDays = {};    // Tag (YYYY-MM-DD) -> Zeitpunkt des Ladens
     this._pendingTemp = {};   // entity_id -> Wunschwert, solange noch nicht gesendet
@@ -850,7 +857,8 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "recx") this._recCancel();
     else if (act === "srcopen") this._openSource(el.dataset.q);
     else if (act === "hfilter") { this._sheet = { kind: "hfilter" }; this._queue(); }
-    else if (act === "hpick") { this._filter = el.dataset.f; this._sheet = null; this._queue(); }
+    else if (act === "hpick") { this._filter = []; this._queue(); }
+    else if (act === "htoggle") { const n = el.dataset.f, cur = this._fSel(); this._filter = cur.includes(n) ? cur.filter((x) => x !== n) : cur.concat([n]); this._queue(); }
     else if (act === "hpack") { this._packDone = this._packDone || {}; this._packDone[el.dataset.k] = !this._packDone[el.dataset.k]; this._queue(); }
     else if (act === "evnew") this._newEvent();
     else if (act === "tttake") this._ttTake(el.dataset.v);
@@ -881,7 +889,7 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "nonanny") { this._sheet = null; this._queue(); this._addNone(Number(el.dataset.off)); }
     else if (act === "addnanny") { this._sheet = null; this._queue(); this._addNanny(Number(el.dataset.off), el.dataset.name); }
     else if (act === "wnanny") { this._sheet = { kind: "wnanny", off: Number(el.dataset.off) }; this._queue(); }
-    else if (act === "filter") { this._filter = el.dataset.f; this._queue(); }
+    else if (act === "filter") { this._filter = el.dataset.f === "alle" ? [] : [el.dataset.f]; this._queue(); }
   }
 
   _onDown(e) {
@@ -2833,11 +2841,9 @@ class FamilyAppPanel extends HTMLElement {
     const now = new Date();
     const todayKey = this._dayKey(0);
     const loading = !this._loadedDays[this._dayKey(start)] || this._evLoading > 0;
-    const f = this._filter || "alle";
-    const fp = f !== "alle" && people.find((p) => p.name === f);
-    const match = (owner) => f === "alle" || (owner && owner.name === f);
-    const circles = fp ? `${this._dot(fp)}<span class="hfx">×</span>` : people.filter((p) => !p.family).sort((a, b) => String(this._ini(a)).length - String(this._ini(b)).length).map((p) => this._dot(p, "ov")).join("");
-    const tt = fp ? this._ttCals().find((x) => x.person && x.person.name === fp.name) : null;
+    const match = (owner) => this._fMatch(owner);
+    const circles = this._fCircles();
+    const tt = this._fTimetable();
     const needDays = this._nannyDays();
     const hol = this._cfg().holidays;
     const reminderRules = (this._cfg().reminders || []).map((r) => String(r.match || "").toLowerCase()).filter(Boolean);
@@ -2857,7 +2863,7 @@ class FamilyAppPanel extends HTMLElement {
         if (col.none.includes(i)) continue;
         const nanny = col.nannies.includes(i);
         if (isMulti(i) && !(match(i.owner) || (i.owner && i.owner.family))) continue;
-        if (!isMulti(i) && !nanny && !(match(i.owner) || (i.owner && i.owner.family && f === "alle"))) continue;
+        if (!isMulti(i) && !nanny && !match(i.owner)) continue;
         if (isMulti(i)) {
           const key = this._evKey(i);
           if (!bannerSeen.has(key)) { bannerSeen.add(key); banners.push({ i, cur: true }); }
@@ -2906,7 +2912,7 @@ class FamilyAppPanel extends HTMLElement {
     const head = `<header class="hhead whead"><div class="wht"><h1>${esc(title)}</h1><div class="sub">${esc(sub)}</div>
           ${back && narrow ? '<button class="wback" data-act="week" data-d="0">‹ Zur aktuellen Woche</button>' : ""}</div>
         <div class="hright">
-          <button class="hcircles" data-act="hfilter" aria-label="${fp ? "Filter: " + esc(fp.name) + " – ändern" : "Personen filtern"}">${circles}</button>
+          <button class="hcircles" data-act="hfilter" aria-label="Personen filtern">${circles}</button>
           <span class="hdiv"></span>
           ${back && !narrow ? '<button class="todaybtn" data-act="week" data-d="0">Aktuell</button>' : ""}
           <button class="arrow" data-act="week" data-d="-1" aria-label="Vorherige Woche">‹</button>
@@ -3451,6 +3457,7 @@ class FamilyAppPanel extends HTMLElement {
     return p.family ? "Fam" : String(p.name || "?").slice(0, 1).toUpperCase();
   }
   _dot(p, cls) {
+    if (p && p.family) return `<span class="hdot fam ${cls || ""}" style="background:${esc(p.color || "var(--fa-accent)")}" title="${esc(p.name || "")}" role="img" aria-label="${esc(p.name || "Familie")}">${FAM_ICON}</span>`;
     return `<span class="hdot ${cls || ""} ${String(this._ini(p)).length > 1 ? "sm" : ""}" style="background:${esc((p && p.color) || "var(--fa-accent)")}" title="${esc((p && p.name) || "")}">${esc(this._ini(p))}</span>`;
   }
 
@@ -3516,16 +3523,13 @@ class FamilyAppPanel extends HTMLElement {
     const isToday = off === 0;
     const col = this._collect(off);
     const loading = !this._loadedDays[this._dayKey(off)] || this._evLoading > 0;
-    const f = this._filter || "alle";
-    const fam = people.find((p) => p.family);
-    const match = (owner) => f === "alle" || (owner && owner.name === f);
+    const match = (owner) => this._fMatch(owner);
     const dateTxt = this._dayBounds(off).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" });
-    const fp = f !== "alle" && people.find((p) => p.name === f);
-    const circles = fp ? `${this._dot(fp)}<span class="hfx">×</span>` : people.filter((p) => !p.family).sort((a, b) => String(this._ini(a)).length - String(this._ini(b)).length).map((p) => this._dot(p, "ov")).join("");
+    const circles = this._fCircles();
 
     // Mitgeben
     this._packDone = this._packDone || {};
-    const pack = this._packList(off, col).filter((x) => match(x.owner) || (x.owner && x.owner.family));
+    const pack = this._packList(off, col).filter((x) => match(x.owner));
     const packHtml = pack.length ? `<section><h2>Mitgeben</h2><div class="hlist">${pack.map((x) => {
       const done = !!this._packDone[x.k];
       const c = (x.owner && x.owner.color) || "var(--fa-accent)";
@@ -3535,7 +3539,7 @@ class FamilyAppPanel extends HTMLElement {
     }).join("")}</div></section>` : "";
 
     // Termine: ganztägig zuerst, dann nach Uhrzeit; Betreuung als eigene Zeile
-    const items = col.all.filter((i) => !col.none.includes(i) && (match(i.owner) || (i.owner && i.owner.family && f === "alle") || col.nannies.includes(i)));
+    const items = col.all.filter((i) => !col.none.includes(i) && (match(i.owner) || col.nannies.includes(i)));
     items.sort((a, b) => (a.t.allDay === b.t.allDay ? a.t.s - b.t.s : a.t.allDay ? -1 : 1));
     let rows = "", nowDone = !isToday, lastAllDay = false;
     for (const i of items) {
@@ -3570,7 +3574,7 @@ class FamilyAppPanel extends HTMLElement {
       <div class="hpage">
       <header class="hhead"><div><h1>${esc(this._dayTitle(off))}</h1><div class="sub">${esc(dateTxt)}</div></div>
         <div class="hright">
-          <button class="hcircles" data-act="hfilter" aria-label="${fp ? "Filter: " + esc(fp.name) + " – ändern" : "Personen filtern"}">${circles}</button>
+          <button class="hcircles" data-act="hfilter" aria-label="Personen filtern">${circles}</button>
           <span class="hdiv"></span>
           ${isToday ? "" : '<button class="todaybtn" data-act="day" data-d="0">Heute</button>'}
           <button class="arrow" data-act="day" data-d="-1" aria-label="Vorheriger Tag">‹</button>
@@ -3590,12 +3594,29 @@ class FamilyAppPanel extends HTMLElement {
   }
 
   _hFilterSheet() {
-    const f = this._filter || "alle";
-    const ppl = this._people().filter((p) => !p.family);
-    const btn = (key, label, dot) => `<button class="row hfrow ${f === key ? "sel" : ""}" data-act="hpick" data-f="${esc(key)}">${dot || ""}<span class="t"><span class="n">${esc(label)}</span></span>${f === key ? "✓" : ""}</button>`;
+    const sel = this._fSel();
+    const ppl = this._people();
+    const box = (on) => `<span class="hfbox ${on ? "on" : ""}">${on ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>' : ""}</span>`;
     return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Wessen Termine?">
       <div class="sheet-head"><h3>Wessen Termine?</h3><button class="close" data-act="close">Fertig</button></div>
-      <div class="list">${btn("alle", "Alle", "")}${ppl.map((p) => btn(p.name, p.name, this._dot(p))).join("")}</div></div></div>`;
+      <div class="list"><button class="row hfrow ${sel.length ? "" : "sel"}" data-act="hpick" role="checkbox" aria-checked="${!sel.length}">${box(!sel.length)}<span class="t"><span class="n">Alles anzeigen</span></span></button>
+      ${ppl.map((p) => { const on = sel.includes(p.name); return `<button class="row hfrow ${on ? "sel" : ""}" data-act="htoggle" data-f="${esc(p.name)}" role="checkbox" aria-checked="${on}">${box(on)}${this._dot(p)}<span class="t"><span class="n">${esc(p.name)}</span></span></button>`; }).join("")}</div></div></div>`;
+  }
+
+  // Personenfilter: leere Auswahl = alle
+  _fSel() { return Array.isArray(this._filter) ? this._filter : []; }
+  _fMatch(owner) { const s = this._fSel(); return !s.length || !!(owner && s.includes(owner.name)); }
+  _fCircles() {
+    const s = this._fSel(), ppl = this._people();
+    const shown = s.length ? ppl.filter((p) => s.includes(p.name)) : ppl;
+    return shown.map((p) => this._dot(p, "ov")).join("") + (s.length ? '<span class="hfx">×</span>' : "");
+  }
+  // Stundenplan nur, wenn genau ein Kind mit Stundenplan ausgewählt ist
+  _fTimetable() {
+    const s = this._fSel();
+    if (!s.length) return null;
+    const hits = this._ttCals().filter((x) => x.person && s.includes(x.person.name));
+    return hits.length === 1 ? hits[0] : null;
   }
 
   _newEvent() {
@@ -3608,7 +3629,7 @@ class FamilyAppPanel extends HTMLElement {
   _evNewSheet() {
     const names = this._people().map((p) => p.name);
     const d = this._ymd(this._dayBounds(this._page === "woche" ? Math.max(0, this._weekStart()) : this._dayOffset));
-    const pre = this._filter && this._filter !== "alle" ? this._filter : (names.find((n) => (this._people().find((p) => p.name === n) || {}).family) || names[0]);
+    const pre = this._fSel().length === 1 ? this._fSel()[0] : (names.find((n) => (this._people().find((p) => p.name === n) || {}).family) || names[0]);
     return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neuer Termin">
       <div class="sheet-head"><h3>Neuer Termin</h3><button class="close" data-act="vcancel">Abbrechen</button></div>
       <div class="form">
