@@ -114,6 +114,11 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - „In Kalender übernehmen“ (nur Eltern): wöchentliche Serien im Kalender „Stundenplan <Name>“ bis zum Tag vor den Sommerferien; ein alter Plan endet am Tag davor
 - Braucht den Familien-Assistenten ab 0.4.0 (merkt sich Klingelzeiten und A-Woche)
 
+**0.18.0 – Stundenplan nur in Schulzeiten**
+- Beim Übernehmen „Gilt ab / bis“ wählen (bis = Tag vor den Sommerferien)
+- Serien je Schulabschnitt: Ferien, unterrichtsfreie Tage und Feiertage des Bundeslands (`today.state`, Standard Berlin) bleiben frei
+- „Neu eintragen“ auf einem übernommenen Stundenplan ersetzt die bisherigen Stundenplan-Serien
+
 ## Einstellungen
 
 Alles Persönliche steht in der Konfiguration der Dashboard-Karte, nicht im Code:
