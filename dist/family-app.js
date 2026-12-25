@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.16.1";
+const VERSION = "0.16.2";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const THEME_CSS = `
@@ -1061,6 +1061,7 @@ class FamilyAppPanel extends HTMLElement {
     if (hol && this._hass.states[hol] && !cals.includes(hol)) cals.push(hol);
     for (const tt of this._ttCals()) if (!cals.includes(tt.id)) cals.push(tt.id);
     this._evError = null;
+    this._evLoading = (this._evLoading || 0) + 1;
     await Promise.all(cals.map(async (id) => {
       try {
         const list = await this._hass.callApi("GET", `calendars/${id}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`);
@@ -1073,6 +1074,7 @@ class FamilyAppPanel extends HTMLElement {
         keys.forEach((k) => { delete this._loadedDays[k]; });
       }
     }));
+    this._evLoading = Math.max(0, (this._evLoading || 1) - 1);
     this._queue();
   }
 
@@ -3082,7 +3084,7 @@ class FamilyAppPanel extends HTMLElement {
     const now = new Date();
     const isToday = off === 0;
     const col = this._collect(off);
-    const loading = !this._loadedDays[this._dayKey(off)];
+    const loading = !this._loadedDays[this._dayKey(off)] || this._evLoading > 0;
     const f = this._filter || "alle";
     const fam = people.find((p) => p.family);
     const match = (owner) => f === "alle" || (owner && owner.name === f);
