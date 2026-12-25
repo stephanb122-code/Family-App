@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.23.0";
+const VERSION = "0.23.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -3197,7 +3197,6 @@ class FamilyAppPanel extends HTMLElement {
   _woche() {
     const start = this._weekStart();
     if (!this._loadedDays[this._dayKey(start)]) this._loadWeek();
-    this._loadFerien();
     const people = this._people();
     const now = new Date();
     const todayKey = this._dayKey(0);
@@ -3247,20 +3246,10 @@ class FamilyAppPanel extends HTMLElement {
       const missing = !holiday && !col.none.length && !col.nannies.length && !loading && needDays.includes(wd) && off >= 0 && off < 14;
       days.push({ off, d, items, sick, holiday, none: col.none.length > 0, nannies: col.nannies, missing, today: this._dayKey(off) === todayKey, past: off < 0 });
     }
-    // nächste Ferien (nur wenn diese Woche keine laufen)
-    const ferRe = new RegExp(this._tCfg().school_free || "ferien", "i");
-    if (!banners.some((b) => ferRe.test(b.i.title))) {
-      const nx = (this._ferien || []).find((x) => x.t.s >= wkTo);
-      if (nx && (nx.t.s - wkTo) < 42 * 864e5) banners.push({ i: nx, cur: false });
-    }
     const fd = (x) => x.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(/(\d+)/, "$1.");
     const bannerHtml = banners.map((b) => {
       const t = b.i.t, last = new Date(t.e); last.setDate(last.getDate() - 1);
-      let when;
-      if (!b.cur) {
-        const wks = Math.round((t.s - this._dayBounds(0)) / (7 * 864e5));
-        when = `ab ${fd(t.s)} · ${wks <= 1 ? "nächste Woche" : "in " + wks + " Wochen"}`;
-      } else when = t.s < wkFrom ? `bis ${fd(last)}` : `${fd(t.s)} – ${fd(last)}`;
+      const when = t.s < wkFrom ? `bis ${fd(last)}` : `${fd(t.s)} – ${fd(last)}`;
       const c = (b.i.owner && b.i.owner.color) || "var(--fa-accent)";
       return `<button class="wban" data-act="evopen" data-k="${this._evKey(b.i)}" style="--pc:${esc(c)}"><b>${esc(this._plainTitle(b.i))}</b><span>${esc(when)}</span></button>`;
     }).join("");
