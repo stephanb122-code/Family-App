@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.20.0";
+const VERSION = "0.20.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -434,6 +434,12 @@ const BASE_CSS = `
   .whead .hright { flex:none; }
   .narrow .whead h1 { font-size:26px; }
   .narrow .whead .hdiv { display:none; }
+  .narrow .whead .hright { gap:6px; }
+  .narrow .hcircles { padding-left:6px; }
+  .narrow .hcircles .hdot { width:26px; height:26px; font-size:12px; }
+  .narrow .hcircles .hdot.sm { font-size:9px; }
+  .narrow .hcircles .hdot.ov { margin-left:-6px; }
+  .narrow .whead .arrow { width:36px; height:36px; font-size:22px; }
   .wbans { display:flex; flex-direction:column; gap:8px; margin-bottom:14px; }
   .wban { border:0; background:var(--fa-card); border-radius:14px; padding:10px 14px; display:flex; align-items:center; gap:10px; text-align:left; color:inherit; box-shadow:inset 4px 0 0 var(--pc); }
   .wban b { font-size:14px; font-weight:650; flex:1; min-width:0; }
@@ -3572,11 +3578,12 @@ class FamilyAppPanel extends HTMLElement {
 
     return `
       <div class="hpage">
-      <header class="hhead"><div><h1>${esc(this._dayTitle(off))}</h1><div class="sub">${esc(dateTxt)}</div></div>
+      <header class="hhead whead"><div class="wht"><h1>${esc(this._dayTitle(off))}</h1><div class="sub">${esc(dateTxt)}</div>
+          ${!isToday && this._isNarrow() ? '<button class="wback" data-act="day" data-d="0">‹ Zurück zu heute</button>' : ""}</div>
         <div class="hright">
           <button class="hcircles" data-act="hfilter" aria-label="Personen filtern">${circles}</button>
           <span class="hdiv"></span>
-          ${isToday ? "" : '<button class="todaybtn" data-act="day" data-d="0">Heute</button>'}
+          ${isToday || this._isNarrow() ? "" : '<button class="todaybtn" data-act="day" data-d="0">Heute</button>'}
           <button class="arrow" data-act="day" data-d="-1" aria-label="Vorheriger Tag">‹</button>
           <button class="arrow" data-act="day" data-d="1" aria-label="Nächster Tag">›</button>
         </div></header>

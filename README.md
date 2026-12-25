@@ -114,6 +114,8 @@ Die anderen Seiten (Heute, Woche, Assistent, Mehr) folgen.
 - „In Kalender übernehmen“ (nur Eltern): wöchentliche Serien im Kalender „Stundenplan <Name>“ bis zum Tag vor den Sommerferien; ein alter Plan endet am Tag davor
 - Braucht den Familien-Assistenten ab 0.4.0 (merkt sich Klingelzeiten und A-Woche)
 
+**0.20.1** – Handy: Kopfzeile von „Heute“ und „Woche“ bleibt einzeilig (kleinere Kreise, „Zurück zu heute“ unter dem Datum).
+
 **0.20.0 – Familie als eigener Kreis, Mehrfachauswahl**
 - Familie hat einen eigenen Kreis mit Symbol (auch bei Familienterminen in den Listen).
 - Personenfilter auf „Heute“ und „Woche“: Alles anzeigen · Familie · Personen, mehrere gleichzeitig wählbar.
