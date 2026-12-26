@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.25.0";
+const VERSION = "0.26.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -504,6 +504,11 @@ const BASE_CSS = `
   .wcard.past { opacity:.6; }
   .wch { display:flex; align-items:center; gap:12px; padding:9px 14px; background:color-mix(in srgb, var(--fa-accent) 9%, var(--fa-card)); }
   .wcard.today .wch { background:var(--fa-accent); color:#fff; }
+  .wgo { display:flex; align-items:center; gap:12px; flex:1; min-width:0; border:0; background:none; color:inherit; font:inherit; padding:0; text-align:left; cursor:pointer; }
+  .hnan { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; background:#fdf1dc; color:#7a4b06; font-size:14px; margin-bottom:10px; }
+  .hnan b { flex:1; font-weight:650; }
+  .hnan button { border:0; border-radius:999px; padding:6px 12px; background:#e9a23b; color:#fff; font:inherit; font-size:13px; font-weight:650; }
+  @media (prefers-color-scheme: dark) { .hnan { background:#3d2c12; color:#f4c98a; } .hnan button { color:#0f141b; } }
   .wbadge { display:flex; flex-direction:column; align-items:center; width:30px; line-height:1; }
   .wbadge small { font-size:10px; font-weight:700; letter-spacing:.4px; opacity:.75; }
   .wbadge b { font-size:20px; font-weight:750; }
@@ -539,7 +544,25 @@ const BASE_CSS = `
   .wblk.sm { flex-direction:row; align-items:center; }
   .wblk.les { background:color-mix(in srgb, var(--fa-mute) 12%, var(--fa-card)); box-shadow:none; }
   .wblk.les b { font-weight:500; color:var(--fa-mute); }
-  .wcov { position:absolute; right:1px; width:4px; border-radius:2px; opacity:.55; }
+  .wnan { position:absolute; left:2px; right:3px; z-index:0; border:0; border-radius:7px; padding:3px 5px; text-align:left; overflow:hidden; display:flex; flex-direction:column; gap:1px;
+    background:color-mix(in srgb, var(--pc) 20%, transparent); box-shadow:inset 3px 0 0 var(--pc); color:var(--fa-ink); }
+  .wnan b { font-size:11px; font-weight:700; color:color-mix(in srgb, var(--pc) 75%, var(--fa-ink)); writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap; }
+  .wnan span { display:none; }
+  .wblk { z-index:1; }
+  .wg.ph .wnan { padding:2px 1px; box-shadow:inset 2px 0 0 var(--pc); }
+  .wg.ph .wnan b { font-size:9px; }
+  .wg.ph .wblk b { overflow-wrap:normal; word-break:normal; hyphens:auto; }
+  .wg.ph .wblk { padding:2px 3px; border-radius:5px; box-shadow:inset 2px 0 0 var(--pc), 0 1px 2px rgba(20,30,50,.12); }
+  .wg.ph .wblk.les { box-shadow:none; }
+  .wg.ph .wblk b { font-size:10px; font-weight:600; line-height:1.15; }
+  .wg.ph .wblk span { display:none; }
+  .wg.ph .wgh { margin:0 1px; padding:4px 0; border-radius:9px; }
+  .wg.ph .wgh b { font-size:15px; }
+  .wg.ph .wlane { padding:4px 1px 6px; }
+  .wg.ph .wad, .wg.ph .wlane .wopen { font-size:9px; padding:2px 3px; border-radius:4px; }
+  .wg.ph .wtimes span { right:3px; font-size:9px; }
+  .wgh { border:0; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+  .wvt { display:inline-flex; align-items:center; justify-content:center; }
   .wnow { position:absolute; left:0; right:0; height:2px; background:#d64545; }
   @media (prefers-color-scheme: dark) { .wopen { background:#3d2c12; color:#f4c98a; } .wcard.today .wch, .wgh.today, .wgh.today small { color:#0f141b; } .wad.full { color:#0f141b; } }
   .wev.holiday { background:transparent; border:1px dashed var(--fa-line); color:var(--fa-mute); font-weight:600; }
@@ -910,6 +933,8 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "zsys") { this._page = "mehr"; this._module = "system"; this._loadSystem(true); this._queue(); }
     else if (act === "nav") { if (this._setOpen) { this._formOpen = false; this._setOpen = ""; } this._page = el.dataset.page; if (this._page === "heute") { this._dayOffset = 0; this._loadEvents(); } if (this._page === "woche") { this._weekOffset = 0; this._loadWeek(); } if (this._page === "mehr") this._module = null; if (this._page === "assistent") { this._chatScroll = true; this._loadAssist(true); } this._queue(); }
     else if (act === "day") this._goDay(Number(el.dataset.d));
+    else if (act === "wgoday") { this._page = "heute"; this._dayOffset = Number(el.dataset.off); this._loadEvents(); this._queue(); }
+    else if (act === "wview") { this._wView = this._gridMode() ? "list" : "grid"; try { localStorage.setItem("fa-wview-" + (this._isNarrow() ? "p" : "t"), this._wView); } catch (_) {} this._queue(); }
     else if (act === "week") { const d = Number(el.dataset.d); this._weekOffset = d === 0 ? 0 : (this._weekOffset || 0) + d; this._loadWeek(); this._queue(); }
     else if (act === "upl") this._pickFiles(el.dataset.k);
     else if (act === "asend") this._sendText();
@@ -3314,6 +3339,9 @@ class FamilyAppPanel extends HTMLElement {
           <button class="hcircles" data-act="hfilter" aria-label="Personen filtern">${circles}</button>
           <span class="hdiv"></span>
           ${back && !narrow ? '<button class="todaybtn" data-act="week" data-d="0">Aktuell</button>' : ""}
+          <button class="arrow wvt" data-act="wview" aria-label="${this._gridMode() ? "Als Liste zeigen" : "Als Raster zeigen"}" title="${this._gridMode() ? "Liste" : "Raster"}">${this._gridMode()
+            ? '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>'
+            : '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M9.3 4v16M14.7 4v16M4 10h16" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>'}</button>
           <button class="arrow" data-act="week" data-d="-1" aria-label="Vorherige Woche">‹</button>
           <button class="arrow" data-act="week" data-d="1" aria-label="Nächste Woche">›</button>
         </div></header>`;
@@ -3336,7 +3364,7 @@ class FamilyAppPanel extends HTMLElement {
       }
       if (!rows) rows = `<div class="wnote">frei</div>`;
       return `<section class="wcard ${x.today ? "today" : ""} ${x.past ? "past" : ""}">
-        <div class="wch"><span class="wbadge"><small>${esc(wdShort(x.d))}</small><b>${x.d.getDate()}</b></span><span class="wname">${esc(name)}</span>${x.sick.map((k) => `<button class="wsick" data-act="evopen" data-k="${this._evKey(k)}">${esc(k.person.name)} krank</button>`).join("")}${x.missing ? chip(x) : ""}</div>
+        <div class="wch"><button class="wgo" data-act="wgoday" data-off="${x.off}" aria-label="Tag öffnen"><span class="wbadge"><small>${esc(wdShort(x.d))}</small><b>${x.d.getDate()}</b></span><span class="wname">${esc(name)}</span></button>${x.sick.map((k) => `<button class="wsick" data-act="evopen" data-k="${this._evKey(k)}">${esc(k.person.name)} krank</button>`).join("")}${x.missing ? chip(x) : ""}</div>
         <div class="wrows">${rows}</div></section>`;
     }).join("");
 
@@ -3355,7 +3383,11 @@ class FamilyAppPanel extends HTMLElement {
       const h = () => this._queue();
       this._mqGrid.addEventListener ? this._mqGrid.addEventListener("change", h) : this._mqGrid.addListener(h);
     }
-    return this._mqGrid.matches && !this._isNarrow();
+    let pref = this._wView;
+    if (!pref) { try { pref = localStorage.getItem("fa-wview-" + (this._isNarrow() ? "p" : "t")) || ""; } catch (_) { pref = ""; } this._wView = pref || "auto"; }
+    if (pref === "grid") return true;
+    if (pref === "list") return false;
+    return this._isNarrow() || this._mqGrid.matches;   // Handy: Raster; Tablet: Raster nur quer
   }
 
   _wGrid(days, chip, wdShort, now) {
@@ -3366,13 +3398,13 @@ class FamilyAppPanel extends HTMLElement {
       const a = this._ymd(t.s) === this._ymd(x.d) ? hrs(t.s) : 0, b = this._ymd(t.e) === this._ymd(x.d) ? hrs(t.e) : 24;
       H0 = Math.min(H0, Math.floor(a)); H1 = Math.max(H1, Math.ceil(b));
     }
-    const ph = 46, H = (H1 - H0) * ph;
-    const heads = days.map((x) => `<div class="wgh ${x.today ? "today" : ""} ${x.past ? "past" : ""}"><small>${esc(wdShort(x.d))}</small><b>${x.d.getDate()}</b></div>`).join("");
+    const phone = this._isNarrow(), ph = phone ? 40 : 46, H = (H1 - H0) * ph;
+    const heads = days.map((x) => `<button class="wgh ${x.today ? "today" : ""} ${x.past ? "past" : ""}" data-act="wgoday" data-off="${x.off}" aria-label="Tag öffnen"><small>${esc(wdShort(x.d))}</small><b>${x.d.getDate()}</b></button>`).join("");
     const lanes = days.map((x) => {
       let h = "";
       if (x.holiday) h += `<div class="wad note">${esc(x.holiday.summary || "Feiertag")}</div>`;
       if (x.none && !x.nannies.length) h += `<div class="wad note">${esc(this._noneLabel())}</div>`;
-      for (const n of x.nannies) h += `<button class="wad" data-act="evopen" data-k="${this._evKey(n)}" style="--pc:${esc(this._nannyColor(this._nannyName(n.title)))}">${esc(this._nannyName(n.title) || n.title)} ${n.t.allDay ? "" : this._fmtTime(n.t.s).slice(0, 2).replace(/^0/, "") + "–" + this._fmtTime(n.t.e).slice(0, 2).replace(/^0/, "")}</button>`;
+      for (const n of x.nannies) if (n.t.allDay) h += `<button class="wad" data-act="evopen" data-k="${this._evKey(n)}" style="--pc:${esc(this._nannyColor(this._nannyName(n.title)))}">${esc(n.title)}</button>`;
       for (const k of x.sick) h += `<button class="wad sickad" data-act="evopen" data-k="${this._evKey(k)}">${esc(k.person.name)} krank</button>`;
       if (x.missing) h += chip(x, true);
       for (const it of x.items) if (it.i.t.allDay && !it.nanny) h += `<button class="wad full" data-act="evopen" data-k="${this._evKey(it.i)}" style="--pc:${esc(it.o.color || "var(--fa-accent)")}">${esc(this._plainTitle(it.i))}</button>`;
@@ -3394,24 +3426,25 @@ class FamilyAppPanel extends HTMLElement {
         e.lane = lane; cluster.push(e); cEnd = Math.max(cEnd, e.b);
       }
       flush();
-      let h = evs.map((e) => {
+      let h = x.nannies.filter((n) => !n.t.allDay).map((n) => {
+        const a = Math.max(H0, this._ymd(n.t.s) === this._ymd(x.d) ? hrs(n.t.s) : 0), b = Math.min(H1, this._ymd(n.t.e) === this._ymd(x.d) ? hrs(n.t.e) : H1);
+        const nm = this._nannyName(n.title) || n.title;
+        return `<button class="wnan" data-act="evopen" data-k="${this._evKey(n)}" style="top:${(a - H0) * ph}px;height:${Math.max(ph / 2, (b - a) * ph) - 2}px;--pc:${esc(this._nannyColor(nm))}"><b>${esc(phone ? nm : n.title)}</b>${phone ? "" : `<span>${this._fmtTime(n.t.s)}–${this._fmtTime(n.t.e)}</span>`}</button>`;
+      }).join("") + evs.map((e) => {
         const i = e.it.i, top = (e.a - H0) * ph, hgt = (e.b - e.a) * ph - 3;
         const w = 100 / e.n, sm = hgt < 34;
+        const inNan = x.nannies.some((n) => !n.t.allDay && n.t.s < i.t.e && n.t.e > i.t.s);
+        const ins = inNan ? (phone ? 11 : 20) : 0;
         const who = e.it.lesson ? "Schule" : (e.it.o && e.it.o.name && !e.it.o.family ? e.it.o.name : "");
-        return `<button class="wblk ${e.it.lesson ? "les" : ""} ${sm ? "sm" : ""}" data-act="evopen" data-k="${this._evKey(i)}" style="top:${top}px;height:${hgt}px;left:calc(${e.lane * w}% + 2px);width:calc(${w}% - 9px);--pc:${esc(e.it.o.color || "var(--fa-accent)")}">
+        return `<button class="wblk ${e.it.lesson ? "les" : ""} ${sm ? "sm" : ""}" data-act="evopen" data-k="${this._evKey(i)}" style="top:${top}px;height:${hgt}px;left:calc(${ins}px + (100% - ${ins}px) * ${e.lane / e.n} + 2px);width:calc((100% - ${ins}px) / ${e.n} - ${phone ? 4 : 9}px);--pc:${esc(e.it.o.color || "var(--fa-accent)")}">
           <b>${esc(e.it.lesson ? i.title : this._plainTitle(i))}</b>${sm ? "" : `<span>${this._fmtTime(i.t.s)}${who ? " · " + esc(who) : ""}</span>`}</button>`;
       }).join("");
-      for (const n of x.nannies) {
-        if (n.t.allDay) continue;
-        const a = Math.max(H0, hrs(n.t.s)), b = Math.min(H1, this._ymd(n.t.e) === this._ymd(x.d) ? hrs(n.t.e) : H1);
-        h += `<span class="wcov" style="top:${(a - H0) * ph}px;height:${(b - a) * ph}px;background:${esc(this._nannyColor(this._nannyName(n.title)))}"></span>`;
-      }
       if (x.today && hrs(now) >= H0 && hrs(now) <= H1) h += `<span class="wnow" style="top:${(hrs(now) - H0) * ph}px"></span>`;
       return `<div class="wcol ${x.today ? "today" : ""}" style="height:${H}px">${h}</div>`;
     }).join("");
     let times = "";
-    for (let hh = H0; hh <= H1; hh++) times += `<span style="top:${(hh - H0) * ph}px">${hh}:00</span>`;
-    return `<div class="wg" style="--ph:${ph}px">
+    for (let hh = H0; hh <= H1; hh++) times += `<span style="top:${(hh - H0) * ph}px">${phone ? hh : hh + ":00"}</span>`;
+    return `<div class="wg ${phone ? "ph" : ""}" style="--ph:${ph}px;${phone ? "grid-template-columns:28px repeat(7, minmax(0,1fr))" : ""}">
       <div></div>${heads}
       <div></div>${lanes}
       <div class="wtimes" style="height:${H}px">${times}</div>${cols}</div>`;
@@ -4279,6 +4312,12 @@ class FamilyAppPanel extends HTMLElement {
     if (!nowDone && items.length) rows += `<div class="hnow"><span>${this._fmtTime(now)}</span><i></i></div>`;
     const noneCard = col.none.length && !col.nannies.length
       ? `<div class="hint">${esc(this._noneLabel())}: an diesem Tag keine Betreuung.</div>` : "";
+    // fehlende Nanny an einem Betreuungstag (wie in der Woche)
+    const holC = this._cfg().holidays;
+    const dayD = this._dayBounds(off), wdN = ((dayD.getDay() + 6) % 7) + 1;
+    const holDay = holC && (this._events[holC] || []).some((ev) => this._onDay(this._evTimes(ev), dayD));
+    const nanMissing = !loading && !holDay && !col.none.length && !col.nannies.length && this._nannyDays().includes(wdN) && off >= 0;
+    const nanCard = nanMissing ? `<div class="hnan"><b>Noch keine Nanny eingetragen</b><button data-act="wnanny" data-off="${off}">Wählen</button></div>` : "";
     const missing = people.filter((p) => !p.calendar).map((p) => p.name);
 
     return `
@@ -4295,7 +4334,7 @@ class FamilyAppPanel extends HTMLElement {
       ${this._sickCards(off)}
       <div class="hgrid">
         <div class="hcol">${this._wxBoxes(off)}${packHtml}</div>
-        <div class="hcol"><section><h2>Termine</h2>${noneCard}
+        <div class="hcol"><section><h2>Termine</h2>${nanCard}${noneCard}
           ${rows ? `<div class="hlist">${rows}</div>` : (loading ? '<div class="empty">Lädt …</div>' : `<div class="empty">${isToday ? "Heute stehen" : "An diesem Tag stehen"} keine Termine an.</div>`)}
         </section></div>
       </div>
