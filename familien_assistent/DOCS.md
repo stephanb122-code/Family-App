@@ -30,6 +30,7 @@ Originale (Fotos, PDFs, Mail-Anhänge) bleiben ein Jahr in der Ablage und werden
 - **0.4.0:** Stundenpläne erkennen (Foto/PDF im Chat): Wochenplan als Vorschlag, Klingelzeiten und A/B-Woche werden gemerkt
 - **0.4.1:** Stundenpläne kompakter auswerten (große Pläne passen in eine Antwort), Essen/Freizeit werden weggelassen
 - **0.4.2:** Stundenplan noch kompakter (ein Text je Wochentag), damit auch große A/B-Pläne passen
+- **0.7.0:** Nanny-Termine nur mit Namen aus der Option `nannys`, sonst Rückfrage
 - **0.6.1:** Ort und Bundesland als Einstellung (`ort`, `bundesland`) statt fest im Code
 - **0.5.0:** Neue Vorschläge „krank“ (Kind krank melden) und „absage“ (bestehende Termine im Zeitraum finden und einzeln absagen)
 - **0.4.3:** Übernommene Stundenpläne werden nicht mehr als „ersetzt“ markiert

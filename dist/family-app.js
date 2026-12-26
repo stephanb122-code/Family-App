@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.26.1";
+const VERSION = "0.27.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -280,6 +280,15 @@ const BASE_CSS = `
   .hfab svg { width:28px; height:28px; fill:none; stroke:#fff; stroke-width:2.2; stroke-linecap:round; }
   .hfrow { width:100%; border:0; background:none; text-align:left; display:flex; align-items:center; gap:12px; color:inherit; }
   .hfrow.sel { font-weight:700; }
+  .nanpick { display:flex; flex-wrap:wrap; gap:8px; }
+  .nanchip { position:relative; }
+  .nanchip input { position:absolute; opacity:0; pointer-events:none; }
+  .nanchip span { display:inline-block; border:1.5px solid var(--pc); color:var(--pc); border-radius:999px; padding:8px 16px; font-weight:650; font-size:15px; cursor:pointer; }
+  .nanchip input:checked + span { background:var(--pc); color:#fff; }
+  .nanchip input:focus-visible + span { outline:2px solid var(--fa-accent); outline-offset:2px; }
+  .nanact { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .nanact .cbtn { width:auto; padding:0 14px; }
+  .nanact .cbtn.danger { color:#b3261e; }
   .hdot.fam svg { width:100%; height:100%; display:block; }
   .hfbox { width:22px; height:22px; border-radius:6px; border:2px solid var(--fa-line); flex:none; display:flex; align-items:center; justify-content:center; }
   .hfbox.on { background:var(--fa-accent); border-color:var(--fa-accent); }
@@ -989,6 +998,9 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "booksave") this._saveBooking();
     else if (act === "bookdel") this._deleteBooking(el.dataset.uid);
     else if (act === "nonanny") { this._sheet = null; this._queue(); this._addNone(Number(el.dataset.off)); }
+    else if (act === "nansave") this._nanSave();
+    else if (act === "nannone") this._nanNone();
+    else if (act === "nandel") this._nanDelete();
     else if (act === "addnanny") { this._sheet = null; this._queue(); this._addNanny(Number(el.dataset.off), el.dataset.name); }
     else if (act === "wnanny") { this._sheet = { kind: "wnanny", off: Number(el.dataset.off) }; this._queue(); }
     else if (act === "filter") { this._filter = el.dataset.f === "alle" ? [] : [el.dataset.f]; this._queue(); }
@@ -1096,7 +1108,7 @@ class FamilyAppPanel extends HTMLElement {
     if (this._sheet.kind === "evd") return this._evDetailSheet();
     if (this._sheet.kind === "src") return this._srcSheet();
     if (this._sheet.kind === "hfilter") return this._hFilterSheet();
-    if (this._sheet.kind === "wnanny") return this._wNannySheet();
+    if (this._sheet.kind === "wnanny" || this._sheet.kind === "nan") return this._nanSheet();
     if (this._sheet.kind === "plus") return this._plusSheet();
     if (this._sheet.kind === "sick") return this._sickSheet();
     if (this._sheet.kind === "sicknanny") return this._sickNannySheet();
@@ -2556,6 +2568,11 @@ class FamilyAppPanel extends HTMLElement {
   _openEvent(k) {
     const i = (this._evMap || {})[k];
     if (!i) return;
+    if (this._isNannyTitle(i.title || i.ev.summary || "") && !i.t.allDay) {
+      this._sheet = { kind: "nan", off: this._offOf(this._ymd(i.t.s)), k };
+      this._queue();
+      return;
+    }
     this._sheet = { kind: "evd", k };
     this._queue();
   }
@@ -2635,6 +2652,7 @@ class FamilyAppPanel extends HTMLElement {
     const ort = r.querySelector("#ed-ort").value.trim();
     const notiz = r.querySelector("#ed-notiz").value.trim();
     if (!titel) return err("Bitte einen Titel eingeben.");
+    if (this._isNannyTitle(titel)) return err("Nanny-Einträge bitte über das Nanny-Fenster anlegen (Tipp auf „Nanny offen“ oder auf den Nanny-Eintrag).");
     if (!d) return err("Bitte ein Datum wählen.");
     if (d2 < d) return err("Das Ende liegt vor dem Beginn.");
     let dtstart, dtend;
@@ -3231,6 +3249,90 @@ class FamilyAppPanel extends HTMLElement {
       ${canAdd ? `<div class="list">${names.map((nm) => `<button class="row hfrow" data-act="addnanny" data-off="${off}" data-name="${esc(nm)}"><span class="hdot" style="background:${esc(this._nannyColor(nm))}">${esc(nm[0] || "N")}</span><span class="t"><span class="n">${esc(nm)}</span></span></button>`).join("")}
         <button class="row hfrow" data-act="nonanny" data-off="${off}"><span class="hdot" style="background:var(--fa-mute)">–</span><span class="t"><span class="n">${esc(this._noneLabel())}</span></span></button></div>`
         : '<div class="hint">Kein Familienkalender verbunden.</div>'}</div></div>`;
+  }
+
+  _isNannyTitle(t) {
+    const pre = ((this._cfg().nanny || {}).prefix || "Nanny").toLowerCase();
+    const x = String(t || "").trim().toLowerCase();
+    return x === pre || x.startsWith(pre + " ");
+  }
+  _nanList() { return Object.keys((this._cfg().nanny || {}).colors || {}); }
+
+  // Ein Fenster für alle Nanny-Einträge: Nanny nur aus der Liste, Zeit frei
+  _nanSheet() {
+    const sh = this._sheet, off = sh.off;
+    const i = sh.k ? (this._evMap || {})[sh.k] : null;
+    const names = this._nanList();
+    const cur = i ? this._nannyName(i.title || i.ev.summary || "") : (sh.name || "");
+    const sel = names.find((n) => n.toLowerCase() === String(cur).toLowerCase()) || "";
+    const [da, db] = this._nannyTime();
+    const a = i ? this._fmtTime(i.t.s) : (sh.von || da), b = i ? this._fmtTime(i.t.e) : (sh.bis || db);
+    const label = this._dayBounds(off).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+    if (!this._familyCal()) return `<div class="scrim" data-act="scrim"><div class="sheet"><div class="sheet-head"><h3>Nanny</h3><button class="close" data-act="close">Schließen</button></div><div class="hint">Kein Familienkalender verbunden.</div></div></div>`;
+    const unknown = cur && !sel ? `<div class="hint">„${esc(cur)}“ steht nicht in der Nanny-Liste (Einstellungen → Nanny). Bitte eine Nanny aus der Liste wählen.</div>` : "";
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Nanny">
+      <div class="sheet-head"><h3>Nanny für ${esc(label)}</h3><button class="close" data-act="close">Schließen</button></div>
+      <div class="form">${unknown}
+        <div class="nanpick" role="radiogroup" aria-label="Nanny">${names.map((nm) => `<label class="nanchip" style="--pc:${esc(this._nannyColor(nm))}"><input type="radio" name="nan-who" value="${esc(nm)}" ${nm === sel ? "checked" : ""}><span>${esc(nm)}</span></label>`).join("")}</div>
+        <div class="two"><label>Von<input id="nan-von" type="time" value="${esc(a)}"></label><label>Bis<input id="nan-bis" type="time" value="${esc(b)}"></label></div>
+        <div class="formerr"></div>
+        <button class="savebtn" data-act="nansave">${i ? "Speichern" : "Eintragen"}</button>
+        <div class="nanact"><button class="cbtn" data-act="nannone">${esc(this._noneLabel())}</button>${i ? '<button class="cbtn danger" data-act="nandel">Entfernen</button>' : ""}</div>
+      </div></div></div>`;
+  }
+
+  async _nanDelEv(i) {
+    const del = { type: "calendar/event/delete", entity_id: i.cal || this._familyCal(), uid: i.ev.uid };
+    if (i.ev.recurrence_id) del.recurrence_id = i.ev.recurrence_id;
+    await this._hass.callWS(del);
+  }
+  _nanDone(off) {
+    this._sheet = null; this._formOpen = false;
+    delete this._loadedDays[this._dayKey(off)];
+    if (this._page === "woche") this._loadWeek(true); else this._loadEvents(true);
+    this._queue();
+  }
+
+  async _nanSave() {
+    const r = this.shadowRoot, sh = this._sheet, off = sh.off, cal = this._familyCal();
+    const err = (m) => { const e = r.querySelector(".formerr"); if (e) e.textContent = m; };
+    const who = (r.querySelector('input[name="nan-who"]:checked') || {}).value;
+    const a = r.querySelector("#nan-von").value, b = r.querySelector("#nan-bis").value;
+    if (!who) return err("Bitte eine Nanny wählen.");
+    if (!a || !b || b <= a) return err("Bitte eine gültige Zeit eintragen.");
+    const i = sh.k ? (this._evMap || {})[sh.k] : null;
+    const prefix = (this._cfg().nanny || {}).prefix || "Nanny";
+    const ymd = this._ymd(this._dayBounds(off));
+    try {
+      if (i) await this._nanDelEv(i);
+      const ev = { summary: `${prefix} ${who}`, dtstart: `${ymd}T${a}:00`, dtend: `${ymd}T${b}:00` };
+      if (i && i.ev.description) ev.description = i.ev.description;
+      await this._hass.callWS({ type: "calendar/event/create", entity_id: cal, event: ev });
+    } catch (e) {
+      console.error("Family App: Nanny speichern", e);
+      return err("Das hat nicht geklappt – bitte noch einmal versuchen.");
+    }
+    this._nanDone(off);
+  }
+
+  async _nanNone() {
+    const sh = this._sheet, off = sh.off, cal = this._familyCal();
+    const i = sh.k ? (this._evMap || {})[sh.k] : null;
+    const label = this._dayBounds(off).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+    if (!await faAsk(`${label}: keine Nanny?${i ? " Der Nanny-Eintrag wird entfernt." : ""}`)) return;
+    try {
+      if (i) await this._nanDelEv(i);
+      await this._hass.callWS({ type: "calendar/event/create", entity_id: cal, event: { summary: this._noneLabel(), dtstart: this._ymd(this._dayBounds(off)), dtend: this._ymd(this._dayBounds(off + 1)) } });
+    } catch (e) { console.error("Family App: Keine Nanny", e); faAsk("Das hat nicht geklappt.", "OK", null); return; }
+    this._nanDone(off);
+  }
+
+  async _nanDelete() {
+    const sh = this._sheet, i = sh.k ? (this._evMap || {})[sh.k] : null;
+    if (!i) return;
+    if (!await faAsk(`Nanny-Eintrag „${i.title}“ entfernen?`)) return;
+    try { await this._nanDelEv(i); } catch (e) { console.error("Family App: Nanny entfernen", e); faAsk("Das hat nicht geklappt.", "OK", null); return; }
+    this._nanDone(sh.off);
   }
 
   _nannyDays() {
@@ -4426,6 +4528,12 @@ class FamilyAppPanel extends HTMLElement {
     const ein = r.querySelector("#ed-ein").value.trim();
     if (!titel) return err("Bitte einen Titel eingeben.");
     if (!d) return err("Bitte ein Datum wählen.");
+    if (this._isNannyTitle(titel)) {
+      this._formOpen = false;
+      this._sheet = { kind: "nan", off: this._offOf(d), name: this._nannyName(titel), von: allDay ? "" : t1, bis: allDay ? "" : t2 };
+      this._queue();
+      return;
+    }
     if (d2 < d) return err("Das Ende liegt vor dem Beginn.");
     if (!allDay && !t1) return err("Bitte eine Uhrzeit wählen oder „ganztägig“ ankreuzen.");
     let dtstart, dtend;

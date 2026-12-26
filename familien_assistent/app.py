@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.6.1"
+VERSION = "0.7.0"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -461,6 +461,10 @@ class Assistent:
             "Die App lässt sie dann in Ferien und an Feiertagen aus. Mache dafür KEINE einzelnen Absagen pro Ferienblock.",
             "- Gibt es eine solche Serie schon im Kalender (SERIE im Überblick), schlage sie mit 'nur_schulzeit': true neu vor "
             "(gleicher Titel, gleiche Zeit, wiederholung bis zum Ende des Schuljahres oder wie gewünscht) und setze 'ersetzt_serie' auf ihren Titel.",
+            "Nanny (wichtig):",
+            "- Nanny-Termine heißen immer genau 'Nanny <Name>', Person 'Familie'. "
+            + ("Erlaubte Namen: " + ", ".join(self.opt.get("nannys") or []) + ". " if self.opt.get("nannys") else "")
+            + "Taucht ein anderer Name auf, schlage nichts vor und frag in 'antwort' nach, welche Nanny gemeint ist.",
             "Familienwissen ('merken', 'vergessen'):",
             "- In 'merken' gibst du kurze, dauerhafte Fakten zurück, die später nützlich sind und neu sind: z. B. 'Lena: Klasse 2b', "
             "'Schule: Grundschule am Park', 'Tom: Klavierunterricht dienstags 16:30–17:00'. Keine einzelnen Termine, nichts, was schon im Familienwissen steht.",
