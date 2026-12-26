@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.26.0";
+const VERSION = "0.26.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -434,7 +434,10 @@ const BASE_CSS = `
   .whead .hright { flex:none; }
   .narrow .whead h1 { font-size:26px; }
   .narrow .whead .hdiv { display:none; }
-  .narrow .whead .hright { gap:6px; }
+  .narrow .whead .hright { gap:6px; flex-wrap:wrap; justify-content:flex-end; row-gap:8px; flex:0 1 auto; min-width:0; }
+  .narrow .whead .wht { min-width:118px; }
+  .wnav { display:inline-flex; gap:inherit; }
+
   .narrow .hcircles { padding-left:6px; }
   .narrow .hcircles .hdot { width:26px; height:26px; font-size:12px; }
   .narrow .hcircles .hdot.sm { font-size:9px; }
@@ -3339,11 +3342,12 @@ class FamilyAppPanel extends HTMLElement {
           <button class="hcircles" data-act="hfilter" aria-label="Personen filtern">${circles}</button>
           <span class="hdiv"></span>
           ${back && !narrow ? '<button class="todaybtn" data-act="week" data-d="0">Aktuell</button>' : ""}
+
+          <span class="wnav"><button class="arrow" data-act="week" data-d="-1" aria-label="Vorherige Woche">‹</button>
+          <button class="arrow" data-act="week" data-d="1" aria-label="Nächste Woche">›</button></span>
           <button class="arrow wvt" data-act="wview" aria-label="${this._gridMode() ? "Als Liste zeigen" : "Als Raster zeigen"}" title="${this._gridMode() ? "Liste" : "Raster"}">${this._gridMode()
             ? '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>'
             : '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M9.3 4v16M14.7 4v16M4 10h16" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>'}</button>
-          <button class="arrow" data-act="week" data-d="-1" aria-label="Vorherige Woche">‹</button>
-          <button class="arrow" data-act="week" data-d="1" aria-label="Nächste Woche">›</button>
         </div></header>`;
     const chip = (x, short) => `<button class="wopen" data-act="wnanny" data-off="${x.off}">${short ? "Nanny offen" : "Nanny offen · wählen"}</button>`;
     const wdShort = (x) => x.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "").toUpperCase();
