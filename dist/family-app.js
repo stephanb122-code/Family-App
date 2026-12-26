@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.24.1";
+const VERSION = "0.25.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -484,7 +484,9 @@ const BASE_CSS = `
   .setline.pl [data-f=item] { grid-column:1 / span 2; }
   .setline.pl .cbtn { grid-column:3; grid-row:1 / span 2; }
   .setline.wl { display:grid; grid-template-columns:minmax(0,1fr) 36px; }
-  .setline.rl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 36px; }
+  .setline.rl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 64px 36px; }
+  .setline.rl .dl { display:flex; align-items:center; gap:4px; font-size:12px; color:var(--fa-muted, #777); }
+  .setline.rl .dl input { width:38px; text-align:center; padding-left:2px; padding-right:2px; }
   .setline.nl .inl input { width:56px; flex:none !important; }
   .setline .inl { flex-direction:row !important; }
   .setdays { display:flex; flex-wrap:wrap; gap:10px; }
@@ -1262,8 +1264,8 @@ class FamilyAppPanel extends HTMLElement {
       mitgeben: `<div class="s">Wenn ein Termin dieses Wort enthält, steht der Gegenstand in „Mitgeben“.</div>
         <div class="setlist" id="st-pack">${(td.pack || []).map((r) => `<div class="setline pl"><input data-f="match" value="${esc(r.match)}" placeholder="Termin enthält" aria-label="Termin enthält"><select data-f="person" aria-label="Für">${persOpts(r.person)}</select><input data-f="item" value="${esc(r.item)}" placeholder="Mitgeben" aria-label="Mitgeben"><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`).join("")}</div>
         <button class="pickbtn" style="--pc:var(--fa-accent)" data-act="setadd" data-k="pack">+ Regel</button>
-        <div class="s" style="margin-top:10px">Erinnerungen (stehen für den Tag vorher in den Aufgaben)</div>
-        <div class="setlist" id="st-rem">${(c.reminders || []).map((r) => `<div class="setline rl"><input data-f="match" value="${esc(r.match)}" placeholder="Termin enthält" aria-label="Termin enthält"><input data-f="text" value="${esc(r.text)}" placeholder="Erinnerung" aria-label="Erinnerung"><input type="hidden" data-f="icon" value="${esc(r.icon || "")}"><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`).join("")}</div>
+        <div class="s" style="margin-top:10px">Erinnerungen: stehen in „Mitgeben“, am Tag selbst (0) oder so viele Tage vorher. Ein Betrag im Termin (z. B. „70 €“) wird mit angezeigt.</div>
+        <div class="setlist" id="st-rem">${(c.reminders || []).map((r) => `<div class="setline rl"><input data-f="match" value="${esc(r.match)}" placeholder="Termin enthält" aria-label="Termin enthält"><input data-f="text" value="${esc(r.text)}" placeholder="Erinnerung" aria-label="Erinnerung"><label class="dl"><input data-f="days" type="number" min="0" max="14" inputmode="numeric" value="${Number(r.days) || 0}" aria-label="Tage vorher">T.</label><input type="hidden" data-f="icon" value="${esc(r.icon || "")}"><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`).join("")}</div>
         <button class="pickbtn" style="--pc:var(--fa-accent)" data-act="setadd" data-k="rem">+ Erinnerung</button>`,
       zuhause: `<label>Hinweis „Es ist dunkel“ so viele Minuten vorher zeigen<input id="st-dark" type="number" min="0" max="240" value="${esc((c.home || {}).dark_hint_minutes || 30)}"></label>
         ${(c.modes || []).map((m) => `<div class="setrow" data-mode="${esc(m.entity)}"><label>Modus<input data-f="name" value="${esc(m.name || "")}"></label><label>Hinweis<input data-f="hint" value="${esc(m.hint || "")}"></label></div>`).join("")}`,
@@ -1307,7 +1309,7 @@ class FamilyAppPanel extends HTMLElement {
       nanny: `<div class="setline nl" data-nanny=""><input data-f="name" placeholder="Name" aria-label="Name"><input data-f="color" type="color" value="#7a62b8" aria-label="Farbe"><span class="s">Satz später</span><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`,
       pack: `<div class="setline pl"><input data-f="match" placeholder="Termin enthält" aria-label="Termin enthält"><select data-f="person" aria-label="Für"><option value="">alle</option>${(this._cfg().people || []).filter((p) => !p.family).map((p) => `<option>${esc(p.name)}</option>`).join("")}</select><input data-f="item" placeholder="Mitgeben" aria-label="Mitgeben"><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`,
       wissen: `<div class="setline wl" data-wid=""><input data-f="text" placeholder="z. B. Tom: Klasse 3a" aria-label="Fakt"><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`,
-      rem: `<div class="setline rl"><input data-f="match" placeholder="Termin enthält" aria-label="Termin enthält"><input data-f="text" placeholder="Erinnerung" aria-label="Erinnerung"><input type="hidden" data-f="icon" value=""><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`,
+      rem: `<div class="setline rl"><input data-f="match" placeholder="Termin enthält" aria-label="Termin enthält"><input data-f="text" placeholder="Erinnerung" aria-label="Erinnerung"><label class="dl"><input data-f="days" type="number" min="0" max="14" inputmode="numeric" value="0" aria-label="Tage vorher">T.</label><input type="hidden" data-f="icon" value=""><button class="cbtn" data-act="setdel" aria-label="Entfernen">✕</button></div>`,
     }[k];
     const box = r.querySelector(k === "nanny" ? "#st-nannies" : k === "pack" ? "#st-pack" : k === "wissen" ? "#st-wissen" : "#st-rem");
     if (box && tpl) box.insertAdjacentHTML("beforeend", tpl);
@@ -1386,7 +1388,8 @@ class FamilyAppPanel extends HTMLElement {
       for (const row of root.querySelectorAll("#st-rem .setline")) {
         const g = (x) => row.querySelector(`[data-f="${x}"]`).value.trim();
         if (!g("match") || !g("text")) continue;
-        rem.push({ match: g("match"), text: g("text"), icon: g("icon") || undefined });
+        const dd = Math.max(0, Math.min(14, parseInt(g("days"), 10) || 0));
+        rem.push({ match: g("match"), text: g("text"), days: dd || undefined, icon: g("icon") || undefined });
       }
       pairs["today.pack"] = pack; pairs.reminders = rem;
     } else if (k === "zuhause") {
@@ -4135,9 +4138,20 @@ class FamilyAppPanel extends HTMLElement {
         if (r.person && (!owner || owner.name !== r.person)) continue;
         if (words.some((w) => title.toLowerCase().includes(w))) add(owner || fam, r.item, "für " + title + when);
       }
-      for (const r of this._cfg().reminders || []) {
-        const m = String(r.match || "").toLowerCase();
-        if (m && r.text && title.toLowerCase().includes(m)) add(fam, r.text, "für " + title + when);
+    }
+    // Erinnerungen mit Vorlauf: Termin liegt „days“ Tage nach dem gezeigten Tag
+    for (const r of this._cfg().reminders || []) {
+      const m = String(r.match || "").toLowerCase();
+      if (!m || !r.text) continue;
+      const d = Math.max(0, parseInt(r.days, 10) || 0);
+      const c2 = d ? this._collect(off + d) : col;
+      for (const i of c2.all.filter((x) => !c2.none.includes(x))) {
+        const title = this._plainTitle(i);
+        if (!title.toLowerCase().includes(m)) continue;
+        const amt = /(\d+(?:[.,]\d{1,2})?)\s*(?:€|euro\b)/i.exec(i.desc || "");
+        const tm = i.t.allDay ? "" : " · " + this._fmtTime(i.t.s);
+        const day = d === 0 ? "" : d === 1 ? " morgen" : " am " + this._dayBounds(off + d).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+        add(fam, r.text + (amt ? " · " + amt[1] + " €" : ""), "für " + title + day + tm);
       }
     }
     return out;
@@ -4211,6 +4225,8 @@ class FamilyAppPanel extends HTMLElement {
     const off = this._dayOffset;
     if (!this._loadedDays[this._dayKey(off)]) this._loadEvents();
     if (off === 0 && !this._loadedDays[this._dayKey(-4)]) this._loadEvents(false, -4, 4);   // für „Noch krank?“
+    const lead = Math.max(0, ...(this._cfg().reminders || []).map((r) => parseInt(r.days, 10) || 0));
+    if (lead > 1 && !this._loadedDays[this._dayKey(off + lead)]) this._loadEvents(false, off, lead + 1);   // Erinnerungen mit Vorlauf
     this._loadTasks();
     const people = this._people();
     const now = new Date();
