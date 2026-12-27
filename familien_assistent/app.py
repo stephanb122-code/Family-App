@@ -30,7 +30,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.10.0"
+VERSION = "0.10.1"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -1133,12 +1133,26 @@ class Assistent:
         log.info("Paketmail: %d Sendung(en) übernommen", n)
         return n
 
+    def paket_lebt(self, e):
+        """Ein Eintrag gilt als laufende Sendung: nicht endgültig zugestellt und nicht älter als 60 Tage."""
+        if e.get("abgeschlossen"):
+            return False
+        try:
+            alter = (dt.date.today() - dt.date.fromisoformat((e.get("angelegt") or jetzt())[:10])).days
+        except Exception:
+            alter = 0
+        return alter <= 60
+
     def paket_finden(self, dienst, nummer, bestell):
         for k, e in self.pakete["pakete"].items():
+            if not self.paket_lebt(e):
+                continue
             if nummer and self.paket_nummer(e.get("nummer")) == nummer:
                 return k
         if bestell:
             for k, e in self.pakete["pakete"].items():
+                if not self.paket_lebt(e):
+                    continue
                 if self.paket_nummer(e.get("bestellnummer")) == bestell and (not e.get("nummer") or not nummer):
                     return k
         return None
@@ -1182,6 +1196,8 @@ class Assistent:
             e["status"] = status
         if e["status"] == "zugestellt" and not e.get("zugestellt_am"):
             e["zugestellt_am"] = dt.date.today().isoformat()
+        if e["status"] == "zugestellt" and not self.tracking_url(e):
+            e["abgeschlossen"] = True
         e["aktualisiert"] = jetzt()
         eintrag = {"zeit": jetzt(), "status": status, "text": kurz(p.get("hinweis") or m["subject"], 140), "quelle": kurz(m["subject"], 120)}
         letzte = (e.get("verlauf") or [{}])[-1] if e.get("verlauf") else {}
@@ -1223,7 +1239,7 @@ class Assistent:
         return raw[:12000]
 
     async def tracking_pruefen(self):
-        offen = [e for e in self.pakete["pakete"].values() if e.get("status") != "zugestellt" and self.tracking_url(e)]
+        offen = [e for e in self.pakete["pakete"].values() if self.paket_lebt(e) and self.tracking_url(e)]
         geaendert = 0
         for e in offen:
             url = self.tracking_url(e)
@@ -1235,6 +1251,8 @@ class Assistent:
                 continue
             h = hashlib.sha1(inhalt.encode()).hexdigest()[:16]
             if h == e.get("tracking_hash"):
+                if e.get("status") == "zugestellt":
+                    self.zugestellt_zaehlen(e, True)
                 continue
             e["tracking_hash"] = h
             e.pop("tracking_fehler", None)
@@ -1260,11 +1278,17 @@ class Assistent:
             if not r.get("gefunden"):
                 log.info("Sendungsverfolgung %s: Sendung nicht gefunden", e.get("dienst"))
                 continue
+            if e.get("status") == "zugestellt" and r.get("status") != "zugestellt":
+                # Nach einer Zustellung meldet die Nummer etwas anderes: vermutlich neu vergeben – alten Eintrag abschließen
+                e["abgeschlossen"] = True
+                log.info("Sendungsnummer meldet nach Zustellung einen neuen Stand – Eintrag abgeschlossen")
+                continue
             vorher = (e.get("status"), e.get("liefertag"), e.get("von"), e.get("zugestellt_bei"))
             r.update(dienst=e.get("dienst"), nummer=e.get("nummer"))
             await self.paket_merken(r, {"subject": f"Sendungsverfolgung {e.get('dienst')}", "fuer": None})
             if vorher != (e.get("status"), e.get("liefertag"), e.get("von"), e.get("zugestellt_bei")):
                 geaendert += 1
+            self.zugestellt_zaehlen(e, e.get("status") == "zugestellt")
         if offen:
             if geaendert:
                 self.pakete["stand"] = jetzt()
@@ -1272,6 +1296,16 @@ class Assistent:
             if geaendert:
                 await self.publish_status()
             log.info("Sendungsverfolgung: %d offen, %d geändert", len(offen), geaendert)
+
+    @staticmethod
+    def zugestellt_zaehlen(e, zugestellt):
+        """Erst nach 5 Abfragen in Folge mit „zugestellt“ gilt das Paket als endgültig da; danach keine Abfrage mehr."""
+        if not zugestellt:
+            e.pop("zugestellt_gezaehlt", None)
+            return
+        e["zugestellt_gezaehlt"] = int(e.get("zugestellt_gezaehlt") or 0) + 1
+        if e["zugestellt_gezaehlt"] >= 5:
+            e["abgeschlossen"] = True
 
     async def tracking_loop(self):
         await asyncio.sleep(60)
@@ -1332,7 +1366,7 @@ class Assistent:
             if aktion == "loeschen":
                 del self.pakete["pakete"][pid]
             elif aktion == "zugestellt":
-                e.update(status="zugestellt", zugestellt_am=dt.date.today().isoformat(), aktualisiert=jetzt())
+                e.update(status="zugestellt", zugestellt_am=dt.date.today().isoformat(), aktualisiert=jetzt(), abgeschlossen=True)
                 e["verlauf"] = (e.get("verlauf") or []) + [{"zeit": jetzt(), "status": "zugestellt", "text": f"von {self.nutzer(request)} als zugestellt markiert", "quelle": "App"}]
             elif aktion == "aendern":
                 for f in ("fuer", "artikel"):
