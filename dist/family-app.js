@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.30.0";
+const VERSION = "0.31.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -74,6 +74,23 @@ const BASE_CSS = `
   @media (prefers-color-scheme: dark) { .wide .nav.ios-side button[aria-current="page"] { color:#0f141b; } }
 
   .list a.row { color:inherit; text-decoration:none; }
+  .wide .nav.rail { flex-direction:column; width:68px; padding:14px 0 16px; gap:4px; align-items:center; background:var(--fa-card); border-right:1px solid var(--fa-line); }
+  .wide .nav.rail button { width:56px; justify-content:center; padding:2px 0; }
+  .wide .nav.rail .pill { position:relative; display:flex; padding:9px 14px; border-radius:16px; }
+  .wide .nav.rail button[aria-current="page"] .pill { background:var(--fa-accent-soft); }
+  .wide .nav.rail button:hover .pill { background:color-mix(in srgb, var(--fa-accent) 8%, transparent); }
+  .wide .nav.rail button[aria-current="page"]:hover .pill { background:var(--fa-accent-soft); }
+  .rsep { width:28px; height:1px; background:var(--fa-line); margin:8px 0; flex:none; }
+  .rgrow { flex:1; min-height:12px; }
+  .rbadge { position:absolute; top:2px; right:6px; min-width:16px; height:16px; border-radius:8px; background:#e9a23b; color:#fff; font:700 10px/16px system-ui, sans-serif; font-style:normal; text-align:center; padding:0 3px; box-sizing:border-box; }
+  .rdot { position:absolute; top:5px; right:9px; width:9px; height:9px; border-radius:50%; border:2px solid var(--fa-card); }
+  .rdot.bad { background:#d64545; } .rdot.warn { background:#e9a23b; }
+  .uchip { width:40px; height:40px; border-radius:50%; border:0; background:var(--pc); color:#fff; font:700 16px/40px system-ui, sans-serif; display:inline-flex; align-items:center; justify-content:center; padding:0; flex:none; cursor:pointer; }
+  .uchip svg { width:20px; height:20px; }
+  .nav .uchip, .nav .uchip:hover { background:var(--pc); color:#fff; }
+  .wide .nav.rail .uchip { width:40px; }
+  .uchip.big { width:52px; height:52px; font-size:21px; cursor:default; }
+  .urow { display:flex; align-items:center; gap:14px; margin:6px 0 18px; } .urow .n { font-size:17px; font-weight:650; } .urow .s { color:var(--fa-mute); font-size:13px; }
   .narrow .app { flex-direction:column; }
   .narrow .nav { position:fixed; left:0; right:0; bottom:0; z-index:5; justify-content:space-around;
     background:var(--fa-card); border-top:1px solid var(--fa-line);
@@ -670,6 +687,11 @@ const ICONS = {
   assistent: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
   mehr: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   urlaub: '<path d="M4 8h16v12H4zM9 8V5h6v3M4 13h16"/>',
+  pakete: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8M8 6l8 4"/>',
+  taschengeld: '<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="M3.5 11h17M7 7V5.5h10V7"/><circle cx="16.5" cy="15" r="1.2"/>',
+  einstellungen: '<path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.2"/><circle cx="9.5" cy="17" r="2.2"/>',
+  system: '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+  tablet: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/>',
 };
 const icon = (k) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
@@ -1001,6 +1023,9 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "vsave") this._saveEdit();
     else if (act === "vcancel") this._closeForm();
     else if (act === "taskdone") this._taskDone(el.dataset.uid);
+    else if (act === "navmod") { this._formOpen = false; this._setOpen = ""; this._page = "mehr"; this._module = el.dataset.m; if (this._module === "taschengeld") this._loadLedger(true); if (this._module === "system") this._loadSystem(true); this._queue(); }
+    else if (act === "usersheet") { this._sheet = { kind: "user" }; this._queue(); }
+    else if (act === "logout") this._logout();
     else if (act === "module") { this._formOpen = false; this._setOpen = ""; this._module = el.dataset.m || null; if (this._module === "taschengeld") this._loadLedger(true); if (this._module === "system") this._loadSystem(true); this._queue(); }
     else if (act === "sysref") this._loadSystem(true);
     else if (act === "sysall") { this._sysAll = Object.assign({}, this._sysAll, { [el.dataset.k]: !(this._sysAll || {})[el.dataset.k] }); this._queue(); }
@@ -1121,6 +1146,7 @@ class FamilyAppPanel extends HTMLElement {
     if (this._sheet.kind === "book" || this._sheet.kind === "edit") return "";
     if (this._sheet.kind === "evd") return this._evDetailSheet();
     if (this._sheet.kind === "pk") return this._pkSheet();
+    if (this._sheet.kind === "user") return this._userSheet();
     if (this._sheet.kind === "src") return this._srcSheet();
     if (this._sheet.kind === "hfilter") return this._hFilterSheet();
     if (this._sheet.kind === "wnanny" || this._sheet.kind === "nan") return this._nanSheet();
@@ -1194,16 +1220,60 @@ class FamilyAppPanel extends HTMLElement {
       ["assistent", "Assistent", true], ["mehr", "Mehr", true],
     ];
     const wide = !this._isNarrow();
-    const cls = this._style === "ios" ? "ios-side" : "md-rail";
-    return `<nav class="nav ${cls}" aria-label="Seiten">
-      ${this._style === "ios" ? '<div class="title">Familie</div>' : ""}
-      ${items.map(([k, label, ready]) => `
-        <button data-act="nav" data-page="${k}" ${k === this._page ? 'aria-current="page"' : ""} ${ready ? "" : "disabled"}
-          title="${ready ? "" : "kommt bald"}">
-          ${(() => { const ic = icon(k === "zuhause" && label === "Urlaub" ? "urlaub" : k); return this._style === "md" || !wide ? `<span class="pill">${ic}</span>` : ic; })()}
+    if (wide) return this._rail(items);
+    return `<nav class="nav md-rail" aria-label="Seiten">
+      ${items.map(([k, label]) => `
+        <button data-act="nav" data-page="${k}" ${k === this._page ? 'aria-current="page"' : ""}>
+          <span class="pill">${icon(k === "zuhause" && label === "Urlaub" ? "urlaub" : k)}</span>
           <span>${label}</span>
         </button>`).join("")}
     </nav>`;
+  }
+
+  // Tablet/Computer: schmale Leiste nur mit Symbolen, dazu Bereiche aus „Mehr“ und der angemeldete Nutzer
+  _rail(items) {
+    const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin);
+    const btn = (attrs, ic, label, cur, badge) => `<button ${attrs} title="${esc(label)}" aria-label="${esc(label)}" ${cur ? 'aria-current="page"' : ""}><span class="pill">${icon(ic)}${badge || ""}</span></button>`;
+    const main = items.filter(([k]) => k !== "mehr").map(([k, label]) =>
+      btn(`data-act="nav" data-page="${k}"`, k === "zuhause" && label === "Urlaub" ? "urlaub" : k, label, k === this._page)).join("");
+    const inMehr = (m) => this._page === "mehr" && this._module === m;
+    const today = (this._pakete || []).filter((p) => p.status !== "zugestellt" && p.liefertag && this._offOf(p.liefertag) === 0).length;
+    let sysDot = "";
+    if (admin) { try { this._loadSystem(); const c = this._sysCounts(this._sysData()); sysDot = c.bad ? '<i class="rdot bad"></i>' : c.warn ? '<i class="rdot warn"></i>' : ""; } catch (_) {} }
+    if (this._pakete === undefined) this._loadPakete();
+    const mods = [
+      btn('data-act="navmod" data-m="pakete"', "pakete", "Pakete", inMehr("pakete"), today ? `<i class="rbadge">${today}</i>` : ""),
+      btn('data-act="navmod" data-m="taschengeld"', "taschengeld", "Taschengeld", inMehr("taschengeld")),
+      btn('data-act="navmod" data-m="einstellungen"', "einstellungen", "Einstellungen", inMehr("einstellungen")),
+      admin ? btn('data-act="navmod" data-m="system"', "system", "System", inMehr("system"), sysDot) : "",
+    ].join("");
+    const mehr = btn('data-act="nav" data-page="mehr"', "mehr", "Mehr", this._page === "mehr" && !this._module);
+    return `<nav class="nav rail" aria-label="Seiten">${main}<span class="rsep"></span>${mods}${mehr}<span class="rgrow"></span>${this._userChip()}</nav>`;
+  }
+
+  _userInfo() {
+    const u = (this._hass && this._hass.user) || {};
+    const name = u.name || "Unbekannt";
+    const p = this._people().find((x) => x.name && x.name.toLowerCase() === name.toLowerCase());
+    return { name, color: (p && p.color) || "var(--fa-accent)", tablet: /tablet/i.test(name), admin: !!u.is_admin };
+  }
+  _userChip() {
+    const u = this._userInfo();
+    return `<button class="uchip" data-act="usersheet" title="Angemeldet als ${esc(u.name)}" aria-label="Angemeldet als ${esc(u.name)}" style="--pc:${esc(u.color)}">${u.tablet ? icon("tablet") : esc(u.name.slice(0, 1).toUpperCase())}</button>`;
+  }
+  _userSheet() {
+    const u = this._userInfo();
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Angemeldet">
+      <div class="sheet-head"><h3>Angemeldet</h3><button class="close" data-act="close">Schließen</button></div>
+      <div class="urow"><span class="uchip big" style="--pc:${esc(u.color)}">${u.tablet ? icon("tablet") : esc(u.name.slice(0, 1).toUpperCase())}</span>
+        <div><div class="n">${esc(u.name)}</div><div class="s">${u.admin ? "mit Admin-Zugang" : "ohne Admin-Zugang"}</div></div></div>
+      <button class="savebtn" data-act="logout">Abmelden</button>
+    </div></div>`;
+  }
+  async _logout() {
+    if (!await faAsk(`Wirklich abmelden? Danach erscheint die Anmeldeseite von Home Assistant.`)) return;
+    this._sheet = null;
+    this.dispatchEvent(new CustomEvent("hass-logout", { bubbles: true, composed: true }));
   }
 
   _isNarrow() { return this._mq.matches; }
@@ -2295,7 +2365,7 @@ class FamilyAppPanel extends HTMLElement {
       ["einstellungen", "Einstellungen", "⚙️", "Personen, Nanny, Schule, Mitgeben", true],
     ];
     if (admin) mods.push(["system", "System", "🩺", this._sysSummaryText(), true]);
-    return `<header><div><h1>Mehr</h1></div></header>
+    return `<header><div><h1>Mehr</h1></div>${this._isNarrow() ? `<div class="hright">${this._userChip()}</div>` : ""}</header>
       <div class="mods">${mods.map(([k, n, ic, sub, ok]) => `<button class="mod" data-act="module" data-m="${k}" ${ok ? "" : "disabled"}>
         <span class="mic">${ic}</span><span><span class="n">${n}</span><span class="s">${sub}</span></span></button>`).join("")}</div>
       <div class="ver">Family App ${VERSION}</div>`;
