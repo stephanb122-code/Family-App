@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.8.3"
+VERSION = "0.9.0"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -962,6 +962,18 @@ class Assistent:
                 if not mid or mid in self.pakete["mails"] or mid in schon:
                     continue
                 if email.utils.parseaddr(h.get("From", ""))[1].lower() in allowed:
+                    typ, msg_data = box.fetch(num, "(BODY.PEEK[])")
+                    msg = email.message_from_bytes(msg_data[0][1])
+                    subject = str(email.header.make_header(email.header.decode_header(msg.get("Subject", ""))))
+                    if re.match(r"^\s*(wg|fw|fwd|weitergeleitet)\s*:", subject, re.I):
+                        von_name, sender = email.utils.parseaddr(msg.get("From", ""))
+                        pm = self.paketmail(msg, sender.lower(), von_name, subject, sender.lower())
+                        if pm and pm["mid"] not in schon:
+                            pm["nur_paket"] = True
+                            schon.add(pm["mid"])
+                            out.append(pm)
+                    else:
+                        self.pakete["mails"][mid] = dt.date.today().isoformat()
                     continue
                 typ, msg_data = box.fetch(num, "(BODY.PEEK[])")
                 msg = email.message_from_bytes(msg_data[0][1])
@@ -976,6 +988,31 @@ class Assistent:
                 if pm and pm["mid"] not in schon:
                     schon.add(pm["mid"])
                     out.append(pm)
+            # Spam-Ordner: nur GMX-Weiterleitungen, nur fürs Paketregister
+            try:
+                typ, lst = box.list()
+                junk = next((l.decode(errors="replace").split(' "/" ')[-1].strip() for l in (lst or []) if b"\\Junk" in l), None)
+                if junk:
+                    box.select(junk, readonly=True)
+                    seit = (dt.date.today() - dt.timedelta(days=3)).strftime("%d-%b-%Y")
+                    typ, data = box.search(None, "SINCE", seit)
+                    for num in (data[0].split() if data and data[0] else [])[-30:]:
+                        typ, msg_data = box.fetch(num, "(BODY.PEEK[])")
+                        msg = email.message_from_bytes(msg_data[0][1])
+                        mid = (msg.get("Message-ID") or "").strip()
+                        if not mid or mid in self.pakete["mails"] or mid in schon:
+                            continue
+                        if not (msg.get("X-UI-Sender-Class") or msg.get("X-Provags-ID")):
+                            continue
+                        von_name, sender = email.utils.parseaddr(msg.get("From", ""))
+                        subject = str(email.header.make_header(email.header.decode_header(msg.get("Subject", ""))))
+                        pm = self.paketmail(msg, sender.lower(), von_name, subject, "gmx")
+                        if pm:
+                            log.info("Paketmail aus dem Spam-Ordner geholt")
+                            schon.add(pm["mid"])
+                            out.append(pm)
+            except Exception as err:
+                log.info("Spam-Ordner nicht gelesen: %s", err)
         finally:
             try:
                 box.logout()
@@ -1056,6 +1093,7 @@ class Assistent:
             "\"artikel\": \"kurze Bezeichnung oder null\", \"empfaenger\": \"Vorname des Empfängers (aus Anrede, Lieferadresse oder Empfängerangabe) oder null\", "
             "\"liefertag\": \"JJJJ-MM-TT oder null\", \"von\": \"HH:MM oder null\", \"bis\": \"HH:MM oder null\", "
             "\"status\": \"bestellt|versandt|unterwegs|in_zustellung|zugestellt|abholbereit|problem\", \"abholort\": \"Ort bei abholbereit oder null\", "
+            "\"zugestellt_bei\": \"wohin zugestellt wurde (z. B. 'beim Nachbarn Müller', 'Ablageort Garage', 'Packstation 123', 'persönlich') oder null\", "
             "\"hinweis\": \"ein kurzer Satz zum Stand\"}]}",
             "Regeln:",
             "- Werbung, Newsletter, Rechnungen ohne Versand und Bewertungsbitten: ist_paketmail false, pakete leer.",
@@ -1125,6 +1163,8 @@ class Assistent:
         for f in ("bestellnummer", "shop", "artikel", "abholort"):
             if p.get(f) and not e.get(f):
                 e[f] = str(p[f]).strip()[:80]
+        if p.get("zugestellt_bei"):
+            e["zugestellt_bei"] = str(p["zugestellt_bei"]).strip()[:80]
         emp = str(p.get("empfaenger") or "").strip()
         emp_n = next((n for n, _ in self.people() if n.lower() != "familie" and emp and n.lower() == emp.split(" ")[0].lower()), None)
         e["fuer"] = e.get("fuer") or m.get("fuer") or emp_n
@@ -1154,7 +1194,7 @@ class Assistent:
         zeit = f", {e['von']}–{e['bis']} Uhr" if e.get("von") and e.get("bis") else ""
         ereignis = title = msg = None
         if e.get("status") == "zugestellt":
-            ereignis, title, msg = "zugestellt", f"{e.get('dienst') or 'Paket'} zugestellt", f"{was}{wer} ist zugestellt."
+            ereignis, title, msg = "zugestellt", f"{e.get('dienst') or 'Paket'} zugestellt", f"{was}{wer} ist zugestellt" + (f": {e['zugestellt_bei']}." if e.get("zugestellt_bei") else ".")
         elif e.get("status") == "abholbereit":
             ereignis, title, msg = "abholbereit", "Paket zum Abholen", f"{was}{wer} liegt bereit" + (f": {e['abholort']}" if e.get("abholort") else ".")
         elif e.get("liefertag") == heute:
@@ -1171,7 +1211,7 @@ class Assistent:
         heute = dt.date.today()
         for k, e in list(self.pakete["pakete"].items()):
             akt = dt.date.fromisoformat((e.get("aktualisiert") or e.get("angelegt") or jetzt())[:10])
-            if e.get("status") == "zugestellt" and (heute - dt.date.fromisoformat(e.get("zugestellt_am") or akt.isoformat())).days > 14:
+            if e.get("status") == "zugestellt" and (heute - dt.date.fromisoformat(e.get("zugestellt_am") or akt.isoformat())).days > 183:
                 del self.pakete["pakete"][k]
             elif e.get("status") != "zugestellt" and (heute - akt).days > 30:
                 del self.pakete["pakete"][k]

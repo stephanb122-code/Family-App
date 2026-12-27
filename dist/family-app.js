@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.28.0";
+const VERSION = "0.29.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -281,6 +281,8 @@ const BASE_CSS = `
   .hfrow { width:100%; border:0; background:none; text-align:left; display:flex; align-items:center; gap:12px; color:inherit; }
   .hfrow.sel { font-weight:700; }
   .nanpick { display:flex; flex-wrap:wrap; gap:8px; }
+  .pksearch { width:100%; box-sizing:border-box; border:1px solid var(--fa-line); background:var(--fa-card); color:var(--fa-ink); border-radius:12px; padding:11px 14px; font:inherit; font-size:15px; margin:0 0 14px; }
+  .pkn { color:var(--fa-mute); font-size:13px; margin:0 0 8px; }
   .pkrow .pkic { width:28px; text-align:center; font-size:18px; flex:none; }
   .pkrow.done { opacity:.6; }
   .pkchip { border:1.5px solid var(--pc); background:transparent; color:var(--pc); border-radius:999px; padding:7px 14px; font:inherit; font-weight:650; }
@@ -806,9 +808,9 @@ class FamilyAppPanel extends HTMLElement {
       e.preventDefault();
       this._uploadFiles({ files: files.map((f, n) => this._namedClip(f, n)) });
     });
-    root.addEventListener("focusin", (e) => { if (e.target && e.target.id === "a-text") { clearTimeout(this._txtBlur); this._formOpen = true; } });
+    root.addEventListener("focusin", (e) => { if (e.target && (e.target.id === "a-text" || e.target.id === "pk-q")) { clearTimeout(this._txtBlur); this._formOpen = true; } });
     root.addEventListener("focusout", (e) => {
-      if (!e.target || e.target.id !== "a-text") return;
+      if (!e.target || (e.target.id !== "a-text" && e.target.id !== "pk-q")) return;
       this._txtBlur = setTimeout(() => { if (this._formOpen && !this._sheet) { this._formOpen = false; if (this._dirty) { this._dirty = false; this._queue(); } } }, 400);
     });
     window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this._sheet) { this._sheet = null; this._queue(); } });
@@ -1035,6 +1037,7 @@ class FamilyAppPanel extends HTMLElement {
   _cancelHold() { clearTimeout(this._holdTimer); this._downAt = null; }
 
   _onInput(e) {
+    if (e.target && e.target.id === "pk-q") { this._pkQ = e.target.value; const box = this.shadowRoot.querySelector("#pk-res"); if (box) box.innerHTML = this._pkResults(); return; }
     if (e.target && e.target.id === "a-text") { this._aText = e.target.value; this._aVoice = this._aVoice && !!e.target.value; this._holdText = Date.now() + 3000; this._composerInput(e.target); return; }
     const r = e.target.closest("input[type=range]");
     if (!r) return;
@@ -3198,10 +3201,43 @@ class FamilyAppPanel extends HTMLElement {
       UPS: `https://www.ups.com/track?loc=de_DE&tracknum=${n}`,
     })[p.dienst] || "";
   }
+  _pkDoneDate(p) {
+    const d = p.zugestellt_am || p.liefertag; if (!d) return "";
+    const off = this._offOf(d);
+    return off === 0 ? "heute" : off === -1 ? "gestern" : new Date(d + "T00:00:00").toLocaleDateString("de-DE", { day: "numeric", month: "numeric", year: "2-digit" });
+  }
+  _pkMatch(p, q) {
+    const monate = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"];
+    const dd = [p.liefertag, p.zugestellt_am, (p.angelegt || "").slice(0, 10)].filter(Boolean).map((d) => monate[Number(d.slice(5, 7)) - 1] + " " + d.slice(0, 4));
+    const hay = [p.artikel, p.shop, p.dienst, p.nummer, p.bestellnummer, p.fuer, p.zugestellt_bei, p.abholort, this._pkStatus(p), ...dd, ...(p.verlauf || []).map((v) => v.text + " " + (v.quelle || ""))].filter(Boolean).join(" ").toLowerCase();
+    return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+  }
+  _pkResults() {
+    const all = this._pakete || [];
+    const q = (this._pkQ || "").trim();
+    if (q) {
+      const hits = all.filter((p) => this._pkMatch(p, q));
+      return hits.length ? `<div class="s pkn">${hits.length} Treffer</div><div class="hlist">${hits.map((p) => this._pkRow(p)).join("")}</div>` : '<div class="empty">Nichts gefunden.</div>';
+    }
+    const g = { heute: [], bald: [], abholen: [], unterwegs: [], zu: [], alt: [] };
+    for (const p of all) {
+      if (p.status === "zugestellt") (this._offOf(p.zugestellt_am || p.liefertag || this._ymd(new Date())) >= -14 ? g.zu : g.alt).push(p);
+      else if (p.status === "abholbereit") g.abholen.push(p);
+      else if (p.liefertag && this._offOf(p.liefertag) <= 0) g.heute.push(p);
+      else if (p.liefertag) g.bald.push(p);
+      else g.unterwegs.push(p);
+    }
+    const sec = (t, l) => l.length ? `<section><h2>${t}</h2><div class="hlist">${l.map((p) => this._pkRow(p)).join("")}</div></section>` : "";
+    const byMonth = {};
+    for (const p of g.alt) { const d = p.zugestellt_am || p.liefertag || ""; const k = d.slice(0, 7); (byMonth[k] = byMonth[k] || []).push(p); }
+    const arch = Object.keys(byMonth).sort().reverse().map((k) => sec("Archiv · " + new Date(k + "-01T00:00:00").toLocaleDateString("de-DE", { month: "long", year: "numeric" }), byMonth[k])).join("");
+    const body = sec("Heute", g.heute) + sec("Zum Abholen", g.abholen) + sec("Demnächst", g.bald) + sec("Unterwegs", g.unterwegs) + sec("Zugestellt", g.zu) + arch;
+    return body || (this._pakete ? '<div class="empty">Gerade ist nichts unterwegs.</div>' : '<div class="empty">Lädt …</div>');
+  }
   _pkColor(p) { const o = this._people().find((x) => p.fuer && x.name === p.fuer); return (o && o.color) || "var(--fa-accent)"; }
   _pkRow(p) {
     const done = p.status === "zugestellt";
-    const sub = [p.dienst, p.fuer ? "für " + p.fuer : "", this._pkWhen(p), this._pkStatus(p)].filter(Boolean).join(" · ");
+    const sub = [p.dienst, p.fuer ? "für " + p.fuer : "", done ? this._pkDoneDate(p) : this._pkWhen(p), done && p.zugestellt_bei ? p.zugestellt_bei : this._pkStatus(p)].filter(Boolean).join(" · ");
     return `<button class="hev pkrow ${done ? "done" : ""}" data-act="pkopen" data-id="${esc(p.id)}"><span class="pkic">${done ? "✓" : p.status === "abholbereit" ? "📍" : p.status === "problem" ? "⚠️" : "📦"}</span><span class="hbar" style="background:${esc(this._pkColor(p))}"></span>
       <span class="t"><b>${esc(this._pkName(p))}</b><span class="s">${esc(sub)}${p.unklar && !done ? " · Stand unklar" : ""}</span></span></button>`;
   }
@@ -3223,21 +3259,11 @@ class FamilyAppPanel extends HTMLElement {
   }
   _paketeSeite() {
     this._loadPakete();
-    const all = this._pakete || [];
-    const g = { heute: [], bald: [], abholen: [], unterwegs: [], zu: [] };
-    for (const p of all) {
-      if (p.status === "zugestellt") g.zu.push(p);
-      else if (p.status === "abholbereit") g.abholen.push(p);
-      else if (p.liefertag && this._offOf(p.liefertag) <= 0) g.heute.push(p);
-      else if (p.liefertag) g.bald.push(p);
-      else g.unterwegs.push(p);
-    }
-    const sec = (t, l) => l.length ? `<section><h2>${t}</h2><div class="hlist">${l.map((p) => this._pkRow(p)).join("")}</div></section>` : "";
-    const body = sec("Heute", g.heute) + sec("Zum Abholen", g.abholen) + sec("Demnächst", g.bald) + sec("Unterwegs", g.unterwegs) + sec("Zugestellt", g.zu);
     return `<div class="hpage"><header class="dayhead"><div><div class="datehead"><button class="backlink" data-act="module" data-m="">‹ Mehr</button></div><h1>Pakete</h1></div></header>
-      ${body || (this._pakete ? '<div class="empty">Gerade ist nichts unterwegs.</div>' : '<div class="empty">Lädt …</div>')}
+      <input id="pk-q" class="pksearch" type="search" placeholder="Suchen: Artikel, Shop, Nummer, Person, Monat" value="${esc(this._pkQ || "")}" aria-label="Pakete suchen">
+      <div id="pk-res">${this._pkResults()}</div>
       ${this._pkErr ? `<div class="err">${esc(this._pkErr)}</div>` : ""}
-      <div class="hint">Pakete kommen automatisch aus den weitergeleiteten Versandmails. Eine Versandmail eines Shops kannst du auch von Hand an das Postfach des Assistenten weiterleiten.</div>
+      <div class="hint">Pakete kommen automatisch aus den weitergeleiteten Versandmails und bleiben 6 Monate gespeichert. Eine Versandmail eines Shops kannst du auch von Hand an das Postfach des Assistenten weiterleiten.</div>
       <div class="ver">Family App ${VERSION}</div></div>`;
   }
   _pkSheet() {
@@ -3248,7 +3274,8 @@ class FamilyAppPanel extends HTMLElement {
     const rows = [
       ["🚚", [p.dienst, this._pkStatus(p)].filter(Boolean).join(" · ")],
       p.liefertag ? ["🕒", this._pkWhen(p)] : null,
-      p.abholort ? ["📍", p.abholort] : null,
+      p.abholort && p.status !== "zugestellt" ? ["📍", p.abholort] : null,
+      p.status === "zugestellt" ? ["✓", "zugestellt " + this._pkDoneDate(p) + (p.zugestellt_bei ? ": " + p.zugestellt_bei : "")] : null,
       p.shop && p.artikel ? ["🛍️", p.shop] : null,
       p.nummer ? ["#", p.nummer] : (p.bestellnummer ? ["#", "Bestellung " + p.bestellnummer] : null),
     ].filter(Boolean);
