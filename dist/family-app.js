@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.29.1";
+const VERSION = "0.29.2";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -3191,7 +3191,8 @@ class FamilyAppPanel extends HTMLElement {
   }
   _pkLink(p) {
     const n = encodeURIComponent(p.nummer || "");
-    if (!p.nummer) return p.dienst === "Amazon" ? "https://www.amazon.de/gp/your-account/order-history" : "";
+    const safe = p.link && /^https:\/\//.test(p.link) ? p.link : "";
+    if (!p.nummer) return safe || (p.dienst === "Amazon" ? "https://www.amazon.de/gp/your-account/order-history" : "");
     return ({
       DHL: `https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=${n}`,
       "Deutsche Post": `https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=${n}`,
@@ -3199,7 +3200,7 @@ class FamilyAppPanel extends HTMLElement {
       Hermes: `https://www.myhermes.de/empfangen/sendungsverfolgung/sendungsinformation#${n}`,
       GLS: `https://www.gls-pakete.de/sendungsverfolgung?trackingNumber=${n}`,
       UPS: `https://www.ups.com/track?loc=de_DE&tracknum=${n}`,
-    })[p.dienst] || "";
+    })[p.dienst] || safe;
   }
   _pkDoneDate(p) {
     const d = p.zugestellt_am || p.liefertag; if (!d) return "";

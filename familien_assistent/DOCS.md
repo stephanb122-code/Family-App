@@ -30,6 +30,7 @@ Originale (Fotos, PDFs, Mail-Anhänge) bleiben ein Jahr in der Ablage und werden
 - **0.4.0:** Stundenpläne erkennen (Foto/PDF im Chat): Wochenplan als Vorschlag, Klingelzeiten und A/B-Woche werden gemerkt
 - **0.4.1:** Stundenpläne kompakter auswerten (große Pläne passen in eine Antwort), Essen/Freizeit werden weggelassen
 - **0.4.2:** Stundenplan noch kompakter (ein Text je Wochentag), damit auch große A/B-Pläne passen
+- **0.10.0:** Sendungsstatus alle 30 Minuten über die öffentliche Sendungsverfolgung (DHL, DPD, GLS, Hermes); Optionen `plz` und `tracking_minuten`; Link aus der Mail
 - **0.9.0:** Pakete 6 Monate aufbewahren, Zustellort erkennen, von Hand weitergeleitete Mails nachholen, Weiterleitungen aus dem Spam-Ordner holen
 - **0.8.0:** Paketregister aus weitergeleiteten Versandmails (GMX), ohne Doppelte, Push bei „heute“, „abholbereit“ und „zugestellt“; Endpunkt `/pakete`
 - **0.7.0:** Nanny-Termine nur mit Namen aus der Option `nannys`, sonst Rückfrage
