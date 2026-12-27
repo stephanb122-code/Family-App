@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -922,7 +922,7 @@ class Assistent:
                 if sender not in allowed:
                     fuer = self.weitergeleitet_fuer(msg, allowed)
                     if not fuer:
-                        log.info("Mail von unbekanntem Absender ignoriert")
+                        log.info("Mail von unbekanntem Absender ignoriert (%s)", self.kopf_diagnose(msg, allowed))
                         box.store(num, "+FLAGS", "\\Seen")
                         continue
                     pm = self.paketmail(msg, sender, von_name, subject, fuer)
@@ -948,7 +948,9 @@ class Assistent:
                 if not text.strip():
                     text = html_text
                 log.info("Mail von %s: %d Zeichen Text, %d Anhänge", sender, len(text), len(files))
-                out.append({"sender": sender, "name": (von_name or "").strip(), "subject": subject, "text": text, "files": files})
+                wg = bool(re.match(r"^\s*(wg|fw|fwd|weitergeleitet)\s*:", subject, re.I))
+                out.append({"sender": sender, "name": (von_name or "").strip(), "subject": subject, "text": text, "files": files,
+                            "wg": wg, "mid": (msg.get("Message-ID") or "").strip() or uuid.uuid4().hex, "fuer": self.person_zu_adresse(sender), "datum": msg.get("Date") or ""})
                 box.store(num, "+FLAGS", "\\Seen")
             # Nachholen: weitergeleitete Paketmails der letzten zwei Tage, die noch nicht im Register sind
             seit = (dt.date.today() - dt.timedelta(days=1)).strftime("%d-%b-%Y")
@@ -965,6 +967,7 @@ class Assistent:
                 msg = email.message_from_bytes(msg_data[0][1])
                 fuer = self.weitergeleitet_fuer(msg, allowed)
                 if not fuer:
+                    log.info("Nachholen: keine Weiterleitung (%s)", self.kopf_diagnose(msg, allowed))
                     self.pakete["mails"][mid] = dt.date.today().isoformat()
                     continue
                 von_name, sender = email.utils.parseaddr(msg.get("From", ""))
@@ -983,7 +986,7 @@ class Assistent:
     # ---------- Pakete ----------
     def weitergeleitet_fuer(self, msg, allowed):
         """Weiterleitung aus einem Familienpostfach: an eine freigegebene Adresse gerichtet und über GMX gekommen."""
-        ziele = " ".join(str(msg.get_all(k, []) or "") for k in ("To", "Cc", "Delivered-To", "X-Original-To", "Envelope-To")).lower()
+        ziele = " ".join(str(msg.get_all(k, []) or "") for k in ("To", "Cc", "Delivered-To", "X-Original-To", "Envelope-To", "Resent-From", "X-Forwarded-For", "X-Forwarded-To", "Return-Path", "Sender")).lower()
         recv = " ".join(str(x) for x in (msg.get_all("Received", []) or [])).lower()
         if not re.search(r"gmx\.(net|de|com)", recv):
             return None
@@ -991,6 +994,15 @@ class Assistent:
             if a and a in ziele:
                 return a
         return None
+
+    @staticmethod
+    def kopf_diagnose(msg, allowed):
+        """Nur Merkmale, keine Inhalte: welche Kopfzeilen eine freigegebene Adresse enthalten und ob GMX beteiligt war."""
+        treffer = [k for k in ("To", "Cc", "Delivered-To", "X-Original-To", "Envelope-To", "Resent-From", "Resent-To", "X-Forwarded-For", "X-Forwarded-To", "Return-Path", "Sender", "Reply-To")
+                   if any(a and a in str(msg.get_all(k, []) or "").lower() for a in allowed)]
+        recv = " ".join(str(x) for x in (msg.get_all("Received", []) or [])).lower()
+        vorhanden = [k for k in ("Resent-From", "X-Forwarded-For", "X-Forwarded-To", "X-GMX-Antivirus", "X-UI-Out-Filterresults") if msg.get(k)]
+        return f"Familienadresse in: {','.join(treffer) or '-'}; gmx im Weg: {bool(re.search(r'gmx', recv))}; weitere: {','.join(vorhanden) or '-'}"
 
     def person_zu_adresse(self, adresse):
         lokal = (adresse or "").split("@")[0].lower()
@@ -1221,6 +1233,8 @@ class Assistent:
                     for m in mails:
                         if m.get("paket"):
                             await self.paket_auswerten(m)
+                        elif m.get("wg") and await self.paket_auswerten(m):
+                            log.info("Weitergeleitete Mail ins Paketregister übernommen")
                         else:
                             await self.mail_auswerten(m)
                 except Exception as err:
