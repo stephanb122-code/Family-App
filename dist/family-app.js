@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.31.0";
+const VERSION = "0.31.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -80,6 +80,19 @@ const BASE_CSS = `
   .wide .nav.rail button[aria-current="page"] .pill { background:var(--fa-accent-soft); }
   .wide .nav.rail button:hover .pill { background:color-mix(in srgb, var(--fa-accent) 8%, transparent); }
   .wide .nav.rail button[aria-current="page"]:hover .pill { background:var(--fa-accent-soft); }
+  .wide .nav.rail .rl { display:none; }
+  .wide .nav.rail .rtog { margin-bottom:6px; }
+  .wide .nav.rail .rtog .pill { padding:6px 14px; color:var(--fa-mute); }
+  .wide .nav.rail.open { width:220px; align-items:stretch; padding-left:10px; padding-right:10px; }
+  .wide .nav.rail.open button { width:auto; justify-content:flex-start; gap:12px; padding:2px 0; }
+  .wide .nav.rail.open .rl { display:block; font-size:15px; color:var(--fa-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wide .nav.rail.open button[aria-current="page"] .rl { color:var(--fa-accent); font-weight:650; }
+  .wide .nav.rail.open .rsep { width:auto; margin:8px 6px; }
+  .wide .nav.rail.open .rtog { align-self:flex-end; }
+  .ruser { display:flex; align-items:center; gap:10px; }
+  .wide .nav.rail .uchip, .wide .nav.rail.open .uchip { width:40px; height:40px; padding:0; justify-content:center; flex:none; }
+  .wide .nav.rail.open .ruser { padding:0 6px; }
+  .ruser .rl small { display:block; font-size:11px; color:var(--fa-mute); }
   .rsep { width:28px; height:1px; background:var(--fa-line); margin:8px 0; flex:none; }
   .rgrow { flex:1; min-height:12px; }
   .rbadge { position:absolute; top:2px; right:6px; min-width:16px; height:16px; border-radius:8px; background:#e9a23b; color:#fff; font:700 10px/16px system-ui, sans-serif; font-style:normal; text-align:center; padding:0 3px; box-sizing:border-box; }
@@ -1024,6 +1037,7 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "vcancel") this._closeForm();
     else if (act === "taskdone") this._taskDone(el.dataset.uid);
     else if (act === "navmod") { this._formOpen = false; this._setOpen = ""; this._page = "mehr"; this._module = el.dataset.m; if (this._module === "taschengeld") this._loadLedger(true); if (this._module === "system") this._loadSystem(true); this._queue(); }
+    else if (act === "railtoggle") { this._railOpen = !this._railOpen; try { localStorage.setItem("fa-rail", this._railOpen ? "open" : "closed"); } catch (_) {} this._queue(); }
     else if (act === "usersheet") { this._sheet = { kind: "user" }; this._queue(); }
     else if (act === "logout") this._logout();
     else if (act === "module") { this._formOpen = false; this._setOpen = ""; this._module = el.dataset.m || null; if (this._module === "taschengeld") this._loadLedger(true); if (this._module === "system") this._loadSystem(true); this._queue(); }
@@ -1233,7 +1247,9 @@ class FamilyAppPanel extends HTMLElement {
   // Tablet/Computer: schmale Leiste nur mit Symbolen, dazu Bereiche aus „Mehr“ und der angemeldete Nutzer
   _rail(items) {
     const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin);
-    const btn = (attrs, ic, label, cur, badge) => `<button ${attrs} title="${esc(label)}" aria-label="${esc(label)}" ${cur ? 'aria-current="page"' : ""}><span class="pill">${icon(ic)}${badge || ""}</span></button>`;
+    if (this._railOpen === undefined) { try { this._railOpen = localStorage.getItem("fa-rail") === "open"; } catch (_) { this._railOpen = false; } }
+    const open = this._railOpen;
+    const btn = (attrs, ic, label, cur, badge) => `<button ${attrs} title="${esc(label)}" aria-label="${esc(label)}" ${cur ? 'aria-current="page"' : ""}><span class="pill">${icon(ic)}${badge || ""}</span><span class="rl">${esc(label)}</span></button>`;
     const main = items.filter(([k]) => k !== "mehr").map(([k, label]) =>
       btn(`data-act="nav" data-page="${k}"`, k === "zuhause" && label === "Urlaub" ? "urlaub" : k, label, k === this._page)).join("");
     const inMehr = (m) => this._page === "mehr" && this._module === m;
@@ -1248,7 +1264,10 @@ class FamilyAppPanel extends HTMLElement {
       admin ? btn('data-act="navmod" data-m="system"', "system", "System", inMehr("system"), sysDot) : "",
     ].join("");
     const mehr = btn('data-act="nav" data-page="mehr"', "mehr", "Mehr", this._page === "mehr" && !this._module);
-    return `<nav class="nav rail" aria-label="Seiten">${main}<span class="rsep"></span>${mods}${mehr}<span class="rgrow"></span>${this._userChip()}</nav>`;
+    const tog = `<button class="rtog" data-act="railtoggle" aria-label="${open ? "Leiste einklappen" : "Leiste aufklappen"}" title="${open ? "Einklappen" : "Aufklappen"}" aria-expanded="${open}"><span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${open ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"}"/></svg></span></button>`;
+    const u = this._userInfo();
+    const user = `<div class="ruser">${this._userChip()}<span class="rl"><small>Angemeldet als</small>${esc(u.name)}</span></div>`;
+    return `<nav class="nav rail ${open ? "open" : ""}" aria-label="Seiten">${tog}${main}<span class="rsep"></span>${mods}${mehr}<span class="rgrow"></span>${user}</nav>`;
   }
 
   _userInfo() {
