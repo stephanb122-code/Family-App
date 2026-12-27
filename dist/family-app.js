@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.29.0";
+const VERSION = "0.29.1";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -3219,10 +3219,11 @@ class FamilyAppPanel extends HTMLElement {
       const hits = all.filter((p) => this._pkMatch(p, q));
       return hits.length ? `<div class="s pkn">${hits.length} Treffer</div><div class="hlist">${hits.map((p) => this._pkRow(p)).join("")}</div>` : '<div class="empty">Nichts gefunden.</div>';
     }
-    const g = { heute: [], bald: [], abholen: [], unterwegs: [], zu: [], alt: [] };
+    const g = { heute: [], bald: [], abholen: [], unterwegs: [], zu: [], alt: [], unklar: [] };
     for (const p of all) {
       if (p.status === "zugestellt") (this._offOf(p.zugestellt_am || p.liefertag || this._ymd(new Date())) >= -14 ? g.zu : g.alt).push(p);
       else if (p.status === "abholbereit") g.abholen.push(p);
+      else if (p.unklar || (p.liefertag && this._offOf(p.liefertag) < -2)) g.unklar.push(p);
       else if (p.liefertag && this._offOf(p.liefertag) <= 0) g.heute.push(p);
       else if (p.liefertag) g.bald.push(p);
       else g.unterwegs.push(p);
@@ -3231,7 +3232,7 @@ class FamilyAppPanel extends HTMLElement {
     const byMonth = {};
     for (const p of g.alt) { const d = p.zugestellt_am || p.liefertag || ""; const k = d.slice(0, 7); (byMonth[k] = byMonth[k] || []).push(p); }
     const arch = Object.keys(byMonth).sort().reverse().map((k) => sec("Archiv · " + new Date(k + "-01T00:00:00").toLocaleDateString("de-DE", { month: "long", year: "numeric" }), byMonth[k])).join("");
-    const body = sec("Heute", g.heute) + sec("Zum Abholen", g.abholen) + sec("Demnächst", g.bald) + sec("Unterwegs", g.unterwegs) + sec("Zugestellt", g.zu) + arch;
+    const body = sec("Heute", g.heute) + sec("Zum Abholen", g.abholen) + sec("Demnächst", g.bald) + sec("Unterwegs", g.unterwegs) + sec("Stand unklar", g.unklar) + sec("Zugestellt", g.zu) + arch;
     return body || (this._pakete ? '<div class="empty">Gerade ist nichts unterwegs.</div>' : '<div class="empty">Lädt …</div>');
   }
   _pkColor(p) { const o = this._people().find((x) => p.fuer && x.name === p.fuer); return (o && o.color) || "var(--fa-accent)"; }
@@ -3246,7 +3247,9 @@ class FamilyAppPanel extends HTMLElement {
     const open = (this._pakete || []).filter((p) => p.status !== "zugestellt");
     if (!this._pakete) return "Lädt …";
     const today = open.filter((p) => p.liefertag && this._offOf(p.liefertag) === 0).length;
-    return open.length ? `${open.length} unterwegs${today ? ` · ${today} heute` : ""}` : "nichts unterwegs";
+    const stale = open.filter((p) => p.unklar || (p.liefertag && this._offOf(p.liefertag) < -2)).length;
+    const n = open.length - stale;
+    return n ? `${n} unterwegs${today ? ` · ${today} heute` : ""}` : stale ? `${stale} mit unklarem Stand` : "nichts unterwegs";
   }
   _pkHeute(off) {
     this._loadPakete();
