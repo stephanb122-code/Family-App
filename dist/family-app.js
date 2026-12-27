@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.29.2";
+const VERSION = "0.30.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -73,6 +73,7 @@ const BASE_CSS = `
   .wide .nav.ios-side button[aria-current="page"] { background:var(--fa-accent); color:#fff; }
   @media (prefers-color-scheme: dark) { .wide .nav.ios-side button[aria-current="page"] { color:#0f141b; } }
 
+  .list a.row { color:inherit; text-decoration:none; }
   .narrow .app { flex-direction:column; }
   .narrow .nav { position:fixed; left:0; right:0; bottom:0; z-index:5; justify-content:space-around;
     background:var(--fa-card); border-top:1px solid var(--fa-line);
@@ -2538,6 +2539,10 @@ class FamilyAppPanel extends HTMLElement {
         ${sec("upd", "Updates", d.upd)}
       </div>
       <div class="info">Bei Rot kommt eine Push-Nachricht. Updates bitte erst einspielen, wenn ihr zu Hause seid.</div>
+      <section><h2>Home Assistant</h2><div class="list">
+        <a class="row" href="/config/dashboard" target="_top"><span class="dot ok"></span><div class="t"><div class="n">Einstellungen öffnen</div><div class="s">Home Assistant mit Seitenleiste, z. B. für Geräte und Automationen</div></div></a>
+        <a class="row" href="${location.pathname}?disable_km" target="_top"><span class="dot ok"></span><div class="t"><div class="n">Diese Seite mit Home-Assistant-Leisten</div><div class="s">blendet Kopfzeile und Seitenleiste einmal wieder ein</div></div></a>
+      </div></section>
       <div class="ver">Family App ${VERSION}</div>`;
   }
 
