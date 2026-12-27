@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.8.1"
+VERSION = "0.8.2"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -986,7 +986,7 @@ class Assistent:
     # ---------- Pakete ----------
     def weitergeleitet_fuer(self, msg, allowed):
         """Weiterleitung aus einem Familienpostfach: an eine freigegebene Adresse gerichtet und über GMX gekommen."""
-        ziele = " ".join(str(msg.get_all(k, []) or "") for k in ("To", "Cc", "Delivered-To", "X-Original-To", "Envelope-To", "Resent-From", "X-Forwarded-For", "X-Forwarded-To", "Return-Path", "Sender")).lower()
+        ziele = " ".join(str(msg.get_all(k, []) or "") for k in ("To", "Cc", "Delivered-To", "X-Original-To", "Envelope-To", "Resent-From", "X-Forwarded-For", "X-Forwarded-To", "Return-Path", "Sender", "Received")).lower()
         recv = " ".join(str(x) for x in (msg.get_all("Received", []) or [])).lower()
         if not re.search(r"gmx\.(net|de|com)", recv):
             return None
@@ -998,11 +998,13 @@ class Assistent:
     @staticmethod
     def kopf_diagnose(msg, allowed):
         """Nur Merkmale, keine Inhalte: welche Kopfzeilen eine freigegebene Adresse enthalten und ob GMX beteiligt war."""
-        treffer = [k for k in ("To", "Cc", "Delivered-To", "X-Original-To", "Envelope-To", "Resent-From", "Resent-To", "X-Forwarded-For", "X-Forwarded-To", "Return-Path", "Sender", "Reply-To")
+        treffer = [k for k in ("To", "Cc", "Delivered-To", "X-Original-To", "Envelope-To", "Resent-From", "Resent-To", "X-Forwarded-For", "X-Forwarded-To", "Return-Path", "Sender", "Reply-To", "Received")
                    if any(a and a in str(msg.get_all(k, []) or "").lower() for a in allowed)]
         recv = " ".join(str(x) for x in (msg.get_all("Received", []) or [])).lower()
         vorhanden = [k for k in ("Resent-From", "X-Forwarded-For", "X-Forwarded-To", "X-GMX-Antivirus", "X-UI-Out-Filterresults") if msg.get(k)]
-        return f"Familienadresse in: {','.join(treffer) or '-'}; gmx im Weg: {bool(re.search(r'gmx', recv))}; weitere: {','.join(vorhanden) or '-'}"
+        namen = sorted({k for k in msg.keys() if k.lower().startswith(("x-", "resent", "delivered", "envelope", "original"))})
+        an = sorted({a.split("@")[-1] for _, a in email.utils.getaddresses(msg.get_all("To", []) or []) if "@" in a})
+        return f"Familienadresse in: {','.join(treffer) or '-'}; gmx im Weg: {bool(re.search(r'gmx', recv))}; An-Domains: {','.join(an) or '-'}; Kopfzeilen: {','.join(namen)[:300] or '-'}"
 
     def person_zu_adresse(self, adresse):
         lokal = (adresse or "").split("@")[0].lower()
