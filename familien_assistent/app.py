@@ -30,7 +30,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.10.1"
+VERSION = "0.10.2"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -1194,8 +1194,9 @@ class Assistent:
         alt = e.get("status")
         if not alt or status == "problem" or rang.index(status) >= rang.index(alt if alt in rang else "bestellt"):
             e["status"] = status
-        if e["status"] == "zugestellt" and not e.get("zugestellt_am"):
-            e["zugestellt_am"] = dt.date.today().isoformat()
+        if e["status"] == "zugestellt" and (not e.get("zugestellt_am") or status == "zugestellt"):
+            lt = e.get("liefertag") if status == "zugestellt" else None
+            e["zugestellt_am"] = lt if lt and lt <= dt.date.today().isoformat() else (e.get("zugestellt_am") or dt.date.today().isoformat())
         if e["status"] == "zugestellt" and not self.tracking_url(e):
             e["abgeschlossen"] = True
         e["aktualisiert"] = jetzt()
