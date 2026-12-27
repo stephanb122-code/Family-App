@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.27.0";
+const VERSION = "0.28.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -281,6 +281,12 @@ const BASE_CSS = `
   .hfrow { width:100%; border:0; background:none; text-align:left; display:flex; align-items:center; gap:12px; color:inherit; }
   .hfrow.sel { font-weight:700; }
   .nanpick { display:flex; flex-wrap:wrap; gap:8px; }
+  .pkrow .pkic { width:28px; text-align:center; font-size:18px; flex:none; }
+  .pkrow.done { opacity:.6; }
+  .pkchip { border:1.5px solid var(--pc); background:transparent; color:var(--pc); border-radius:999px; padding:7px 14px; font:inherit; font-weight:650; }
+  .pkchip.sel { background:var(--pc); color:#fff; }
+  .pkvl { display:flex; flex-direction:column; gap:6px; font-size:13px; }
+  .pkv { display:grid; grid-template-columns:96px 1fr; gap:8px; } .pkv span:first-child { color:var(--fa-mute); }
   .nanchip { position:relative; }
   .nanchip input { position:absolute; opacity:0; pointer-events:none; }
   .nanchip span { display:inline-block; border:1.5px solid var(--pc); color:var(--pc); border-radius:999px; padding:8px 16px; font-weight:650; font-size:15px; cursor:pointer; }
@@ -957,6 +963,10 @@ class FamilyAppPanel extends HTMLElement {
     else if (act === "hfilter") { this._sheet = { kind: "hfilter" }; this._queue(); }
     else if (act === "hpick") { this._filter = []; this._queue(); }
     else if (act === "htoggle") { const n = el.dataset.f, cur = this._fSel(); this._filter = cur.includes(n) ? cur.filter((x) => x !== n) : cur.concat([n]); this._queue(); }
+    else if (act === "pkopen") { this._sheet = { kind: "pk", id: el.dataset.id }; this._queue(); }
+    else if (act === "pkdone") this._pkAction(el.dataset.id, "zugestellt");
+    else if (act === "pkdel") this._pkAction(el.dataset.id, "loeschen");
+    else if (act === "pkfuer") this._pkAction(el.dataset.id, "aendern", { fuer: el.dataset.v });
     else if (act === "hpack") { this._packDone = this._packDone || {}; this._packDone[el.dataset.k] = !this._packDone[el.dataset.k]; this._queue(); }
     else if (act === "evnew") { this._sheet = { kind: "plus" }; this._queue(); }
     else if (act === "evnewform") this._newEvent();
@@ -1106,6 +1116,7 @@ class FamilyAppPanel extends HTMLElement {
     let title, body;
     if (this._sheet.kind === "book" || this._sheet.kind === "edit") return "";
     if (this._sheet.kind === "evd") return this._evDetailSheet();
+    if (this._sheet.kind === "pk") return this._pkSheet();
     if (this._sheet.kind === "src") return this._srcSheet();
     if (this._sheet.kind === "hfilter") return this._hFilterSheet();
     if (this._sheet.kind === "wnanny" || this._sheet.kind === "nan") return this._nanSheet();
@@ -2266,13 +2277,14 @@ class FamilyAppPanel extends HTMLElement {
   /* ---------- Seite „Mehr“ und Taschengeld ---------- */
   _mehr() {
     if (this._module === "taschengeld") return this._taschengeld();
+    if (this._module === "pakete") return this._paketeSeite();
     if (this._module === "system") return this._system();
     if (this._module === "einstellungen") return this._einstellungen();
     const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin);
     if (admin) this._loadSystem();
     const mods = [
       ["taschengeld", "Taschengeld", "💰", "Wochen abhaken, Portemonnaie", true],
-      ["pakete", "Pakete", "📦", "kommt später", false],
+      ["pakete", "Pakete", "📦", this._pkSummary(), true],
       ["ordner", "Familienordner", "🗂️", "kommt später", false],
       ["garten", "Garten", "🌱", "kommt später", false],
       ["aquarium", "Aquarium", "🐟", "kommt später", false],
@@ -3136,6 +3148,120 @@ class FamilyAppPanel extends HTMLElement {
         <div class="formerr"></div>
         <button class="savebtn" data-act="booksave">Speichern</button>
       </div></div></div>`;
+  }
+
+  /* ---------- Pakete (aus dem Paketregister des Assistenten) ---------- */
+  async _loadPakete(force) {
+    if (!this._aCfg().addon || this._pkBusy) return;
+    const st = this._hass && this._hass.states[this._aCfg().sensor || "sensor.familien_assistent"];
+    const stand = st && st.attributes && st.attributes.pakete_stand;
+    if (!force && this._pakete && this._pkStand === stand && Date.now() - (this._pkAt || 0) < 10 * 60000) return;
+    this._pkBusy = true; this._pkStand = stand;
+    try {
+      const r = await this._svc("/pakete");
+      const j = await r.json();
+      this._pakete = j.pakete || []; this._pkErr = "";
+    } catch (e) { this._pkErr = "Der Assistent ist gerade nicht erreichbar."; if (!this._pakete) this._pakete = []; }
+    this._pkAt = Date.now(); this._pkBusy = false;
+    this._queue();
+  }
+  async _pkAction(id, aktion, extra) {
+    const p = (this._pakete || []).find((x) => x.id === id);
+    if (aktion === "loeschen" && !await faAsk(`Paket ${p ? "„" + this._pkName(p) + "“ " : ""}aus der Liste löschen?`)) return;
+    try {
+      const r = await this._svc("/pakete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ aktion, id }, extra || {})) });
+      const j = await r.json();
+      if (j.ok) this._pakete = j.pakete || [];
+    } catch (e) { faAsk("Das hat nicht geklappt.", "OK", null); }
+    if (aktion === "loeschen") this._sheet = null;
+    this._queue();
+  }
+  _pkName(p) { return p.artikel || p.shop || (p.dienst ? p.dienst + "-Paket" : "Paket"); }
+  _pkStatus(p) {
+    return ({ bestellt: "bestellt", versandt: "versandt", unterwegs: "unterwegs", in_zustellung: "in Zustellung", zugestellt: "zugestellt", abholbereit: "zum Abholen", problem: "Problem bei der Zustellung" })[p.status] || "unterwegs";
+  }
+  _pkWhen(p) {
+    if (!p.liefertag) return "";
+    const d = new Date(p.liefertag + "T00:00:00"), off = this._offOf(p.liefertag);
+    const day = off === 0 ? "heute" : off === 1 ? "morgen" : off === -1 ? "gestern" : d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+    return day + (p.von && p.bis ? `, ${p.von}–${p.bis} Uhr` : "");
+  }
+  _pkLink(p) {
+    const n = encodeURIComponent(p.nummer || "");
+    if (!p.nummer) return p.dienst === "Amazon" ? "https://www.amazon.de/gp/your-account/order-history" : "";
+    return ({
+      DHL: `https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=${n}`,
+      "Deutsche Post": `https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=${n}`,
+      DPD: `https://tracking.dpd.de/status/de_DE/parcel/${n}`,
+      Hermes: `https://www.myhermes.de/empfangen/sendungsverfolgung/sendungsinformation#${n}`,
+      GLS: `https://www.gls-pakete.de/sendungsverfolgung?trackingNumber=${n}`,
+      UPS: `https://www.ups.com/track?loc=de_DE&tracknum=${n}`,
+    })[p.dienst] || "";
+  }
+  _pkColor(p) { const o = this._people().find((x) => p.fuer && x.name === p.fuer); return (o && o.color) || "var(--fa-accent)"; }
+  _pkRow(p) {
+    const done = p.status === "zugestellt";
+    const sub = [p.dienst, p.fuer ? "für " + p.fuer : "", this._pkWhen(p), this._pkStatus(p)].filter(Boolean).join(" · ");
+    return `<button class="hev pkrow ${done ? "done" : ""}" data-act="pkopen" data-id="${esc(p.id)}"><span class="pkic">${done ? "✓" : p.status === "abholbereit" ? "📍" : p.status === "problem" ? "⚠️" : "📦"}</span><span class="hbar" style="background:${esc(this._pkColor(p))}"></span>
+      <span class="t"><b>${esc(this._pkName(p))}</b><span class="s">${esc(sub)}${p.unklar && !done ? " · Stand unklar" : ""}</span></span></button>`;
+  }
+  _pkSummary() {
+    this._loadPakete();
+    const open = (this._pakete || []).filter((p) => p.status !== "zugestellt");
+    if (!this._pakete) return "Lädt …";
+    const today = open.filter((p) => p.liefertag && this._offOf(p.liefertag) === 0).length;
+    return open.length ? `${open.length} unterwegs${today ? ` · ${today} heute` : ""}` : "nichts unterwegs";
+  }
+  _pkHeute(off) {
+    this._loadPakete();
+    const ymd = this._ymd(this._dayBounds(off));
+    const list = (this._pakete || []).filter((p) => (p.liefertag === ymd && (p.status !== "zugestellt" || p.zugestellt_am === ymd))
+      || (off === 0 && p.status === "abholbereit") || (off === 0 && p.status === "zugestellt" && p.zugestellt_am === ymd));
+    const seen = new Set(), uniq = list.filter((p) => !seen.has(p.id) && seen.add(p.id));
+    if (!uniq.length) return "";
+    return `<section><h2>${off === 0 ? "Heute kommt" : "Pakete"}</h2><div class="hlist">${uniq.map((p) => this._pkRow(p)).join("")}</div></section>`;
+  }
+  _paketeSeite() {
+    this._loadPakete();
+    const all = this._pakete || [];
+    const g = { heute: [], bald: [], abholen: [], unterwegs: [], zu: [] };
+    for (const p of all) {
+      if (p.status === "zugestellt") g.zu.push(p);
+      else if (p.status === "abholbereit") g.abholen.push(p);
+      else if (p.liefertag && this._offOf(p.liefertag) <= 0) g.heute.push(p);
+      else if (p.liefertag) g.bald.push(p);
+      else g.unterwegs.push(p);
+    }
+    const sec = (t, l) => l.length ? `<section><h2>${t}</h2><div class="hlist">${l.map((p) => this._pkRow(p)).join("")}</div></section>` : "";
+    const body = sec("Heute", g.heute) + sec("Zum Abholen", g.abholen) + sec("Demnächst", g.bald) + sec("Unterwegs", g.unterwegs) + sec("Zugestellt", g.zu);
+    return `<div class="hpage"><header class="dayhead"><div><div class="datehead"><button class="backlink" data-act="module" data-m="">‹ Mehr</button></div><h1>Pakete</h1></div></header>
+      ${body || (this._pakete ? '<div class="empty">Gerade ist nichts unterwegs.</div>' : '<div class="empty">Lädt …</div>')}
+      ${this._pkErr ? `<div class="err">${esc(this._pkErr)}</div>` : ""}
+      <div class="hint">Pakete kommen automatisch aus den weitergeleiteten Versandmails. Eine Versandmail eines Shops kannst du auch von Hand an das Postfach des Assistenten weiterleiten.</div>
+      <div class="ver">Family App ${VERSION}</div></div>`;
+  }
+  _pkSheet() {
+    const p = (this._pakete || []).find((x) => x.id === this._sheet.id);
+    if (!p) { this._sheet = null; return ""; }
+    const link = this._pkLink(p);
+    const persons = this._people().filter((x) => !x.family);
+    const rows = [
+      ["🚚", [p.dienst, this._pkStatus(p)].filter(Boolean).join(" · ")],
+      p.liefertag ? ["🕒", this._pkWhen(p)] : null,
+      p.abholort ? ["📍", p.abholort] : null,
+      p.shop && p.artikel ? ["🛍️", p.shop] : null,
+      p.nummer ? ["#", p.nummer] : (p.bestellnummer ? ["#", "Bestellung " + p.bestellnummer] : null),
+    ].filter(Boolean);
+    const verlauf = (p.verlauf || []).slice().reverse().map((v) => `<div class="pkv"><span>${esc(new Date(v.zeit).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }))}</span><span>${esc(v.text || v.status)}</span></div>`).join("");
+    return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Paket">
+      <div class="sheet-head"><h3>${esc(this._pkName(p))}</h3><button class="close" data-act="close">Schließen</button></div>
+      <div class="evd" style="--pc:${esc(this._pkColor(p))}">${rows.map(([ic, t]) => `<div class="evd-row"><span class="evd-ic">${ic}</span><span>${esc(t)}</span></div>`).join("")}
+        ${link ? `<div class="evd-row"><span class="evd-ic">🔗</span><a href="${esc(link)}" target="_blank" rel="noopener">Sendung verfolgen</a></div>` : ""}</div>
+      <div class="s" style="margin:12px 0 6px;color:var(--fa-mute);font-size:13px">Für</div>
+      <div class="nanpick">${persons.map((x) => `<button class="pkchip ${p.fuer === x.name ? "sel" : ""}" style="--pc:${esc(x.color || "var(--fa-accent)")}" data-act="pkfuer" data-id="${esc(p.id)}" data-v="${esc(x.name)}">${esc(x.name)}</button>`).join("")}</div>
+      ${verlauf ? `<div class="s" style="margin:14px 0 6px;color:var(--fa-mute);font-size:13px">Verlauf</div><div class="pkvl">${verlauf}</div>` : ""}
+      <div class="nanact" style="margin-top:14px">${p.status !== "zugestellt" ? `<button class="cbtn" data-act="pkdone" data-id="${esc(p.id)}">Zugestellt</button>` : ""}<button class="cbtn danger" data-act="pkdel" data-id="${esc(p.id)}">Löschen</button></div>
+      </div></div>`;
   }
 
   _taschengeld() {
@@ -4440,7 +4566,7 @@ class FamilyAppPanel extends HTMLElement {
       ${this._sickCards(off)}
       <div class="hgrid">
         <div class="hcol">${this._wxBoxes(off)}${packHtml}</div>
-        <div class="hcol"><section><h2>Termine</h2>${nanCard}${noneCard}
+        <div class="hcol">${this._pkHeute(off)}<section><h2>Termine</h2>${nanCard}${noneCard}
           ${rows ? `<div class="hlist">${rows}</div>` : (loading ? '<div class="empty">Lädt …</div>' : `<div class="empty">${isToday ? "Heute stehen" : "An diesem Tag stehen"} keine Termine an.</div>`)}
         </section></div>
       </div>
