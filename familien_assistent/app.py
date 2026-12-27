@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web, ClientSession, ClientTimeout
 
-VERSION = "0.8.2"
+VERSION = "0.8.3"
 OPTIONS_FILE = "/data/options.json"
 STATE_FILE = "/data/status.json"
 VERLAUF_FILE = "/data/verlauf.json"
@@ -993,6 +993,9 @@ class Assistent:
         for a in allowed:
             if a and a in ziele:
                 return a
+        # GMX-Weiterleitung („Kopie an eine andere Adresse“): neu verschickt über den GMX-Postausgang
+        if msg.get("X-UI-Sender-Class") or msg.get("X-Provags-ID"):
+            return "gmx"
         return None
 
     @staticmethod
@@ -1007,6 +1010,8 @@ class Assistent:
         return f"Familienadresse in: {','.join(treffer) or '-'}; gmx im Weg: {bool(re.search(r'gmx', recv))}; An-Domains: {','.join(an) or '-'}; Kopfzeilen: {','.join(namen)[:300] or '-'}"
 
     def person_zu_adresse(self, adresse):
+        if not adresse or "@" not in adresse:
+            return None
         lokal = (adresse or "").split("@")[0].lower()
         for n, _ in self.people():
             if n.lower() != "familie" and n.lower() in lokal:
@@ -1048,7 +1053,7 @@ class Assistent:
             f"Heute ist {WOCHENTAGE[heute.weekday()]}, der {heute.strftime('%d.%m.%Y')}.",
             "Format: {\"ist_paketmail\": true|false, \"pakete\": [{\"dienst\": \"DHL|DPD|Hermes|GLS|UPS|Amazon|Deutsche Post|anderer\", "
             "\"nummer\": \"Sendungsnummer oder null\", \"bestellnummer\": \"Bestellnummer des Shops oder null\", \"shop\": \"Shop/Absender oder null\", "
-            "\"artikel\": \"kurze Bezeichnung oder null\", \"empfaenger\": \"Vorname des Empfängers oder null\", "
+            "\"artikel\": \"kurze Bezeichnung oder null\", \"empfaenger\": \"Vorname des Empfängers (aus Anrede, Lieferadresse oder Empfängerangabe) oder null\", "
             "\"liefertag\": \"JJJJ-MM-TT oder null\", \"von\": \"HH:MM oder null\", \"bis\": \"HH:MM oder null\", "
             "\"status\": \"bestellt|versandt|unterwegs|in_zustellung|zugestellt|abholbereit|problem\", \"abholort\": \"Ort bei abholbereit oder null\", "
             "\"hinweis\": \"ein kurzer Satz zum Stand\"}]}",
@@ -1120,7 +1125,9 @@ class Assistent:
         for f in ("bestellnummer", "shop", "artikel", "abholort"):
             if p.get(f) and not e.get(f):
                 e[f] = str(p[f]).strip()[:80]
-        e["fuer"] = e.get("fuer") or m.get("fuer") or (str(p.get("empfaenger") or "").strip()[:20] or None)
+        emp = str(p.get("empfaenger") or "").strip()
+        emp_n = next((n for n, _ in self.people() if n.lower() != "familie" and emp and n.lower() == emp.split(" ")[0].lower()), None)
+        e["fuer"] = e.get("fuer") or m.get("fuer") or emp_n
         if re.match(r"^\d{4}-\d{2}-\d{2}$", str(p.get("liefertag") or "")):
             e["liefertag"] = p["liefertag"]
             e["von"] = p.get("von") if re.match(r"^\d{1,2}:\d{2}$", str(p.get("von") or "")) else None
