@@ -7,7 +7,7 @@
  * Räume und Geräte kommen zur Laufzeit aus Home Assistant.
  */
 
-const VERSION = "0.31.1";
+const VERSION = "0.32.0";
 
 /* ---------- Farben: zentrale Stelle für das Farbkonzept „Nordisch“ ---------- */
 const FAM_ICON = '<svg viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11.6" cy="9.5" r="2.2"/><path d="M8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="18.4" cy="9.5" r="2.2"/><path d="M14.8 20.5v-1.3a3.6 3.6 0 0 1 7.2 0v1.3"/><circle cx="6.3" cy="14" r="1.5"/><path d="M3.9 21v-.6a2.4 2.4 0 0 1 3.4-2.2"/><circle cx="23.7" cy="14" r="1.5"/><path d="M26.1 21v-.6a2.4 2.4 0 0 0-3.4-2.2"/></g></svg>';
@@ -595,6 +595,12 @@ const BASE_CSS = `
   .wblk.sm { flex-direction:row; align-items:center; }
   .wblk.les { background:color-mix(in srgb, var(--fa-mute) 12%, var(--fa-card)); box-shadow:none; }
   .wblk.les b { font-weight:500; color:var(--fa-mute); }
+  .wband { position:absolute; top:0; bottom:0; z-index:0; border:0; border-radius:7px; padding:4px 2px; overflow:hidden; display:flex; justify-content:center;
+    background:color-mix(in srgb, var(--pc) 14%, transparent); box-shadow:inset 0 3px 0 var(--pc); color:var(--fa-ink); cursor:pointer; }
+  .wband b { writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap; font-size:11px; font-weight:700; color:color-mix(in srgb, var(--pc) 75%, var(--fa-ink)); align-self:flex-end; padding-bottom:6px; }
+  .wband.warn { background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--pc) 14%, transparent) 0 8px, color-mix(in srgb, #e9a23b 18%, transparent) 8px 16px); }
+  .wg.ph .wband b { font-size:9px; }
+  .evd-row.warnrow { color:#9a5b00; }
   .wnan { position:absolute; left:2px; right:3px; z-index:0; border:0; border-radius:7px; padding:3px 5px; text-align:left; overflow:hidden; display:flex; flex-direction:column; gap:1px;
     background:color-mix(in srgb, var(--pc) 20%, transparent); box-shadow:inset 3px 0 0 var(--pc); color:var(--fa-ink); }
   .wnan b { font-size:11px; font-weight:700; color:color-mix(in srgb, var(--pc) 75%, var(--fa-ink)); writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap; }
@@ -2701,6 +2707,7 @@ class FamilyAppPanel extends HTMLElement {
       <div class="evd" style="--pc:${esc(color)}">
         <div class="evd-row"><span class="evd-ic">👤</span><span>${esc(o.name || "Familie")}</span></div>
         <div class="evd-row"><span class="evd-ic">🕒</span><span>${esc(this._fmtSpan(i.t))}</span></div>
+        ${this._adSuspicious(i) ? `<div class="evd-row warnrow"><span class="evd-ic">⚠︎</span><span>Ganztägig über ${this._adDays(i)} Tage – stimmt das Ende? Sonst bitte im Kalender korrigieren.</span></div>` : ""}
         ${series ? `<div class="evd-row"><span class="evd-ic">🔁</span><span>Serientermin</span></div>` : ""}
         ${loc ? `<div class="evd-row"><span class="evd-ic">📍</span><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc)}" target="_blank" rel="noopener">${esc(loc)}</a></div>` : ""}
         ${pack ? `<div class="evd-row"><span class="evd-ic">🎒</span><span>${esc(pack)}</span></div>` : ""}
@@ -3654,7 +3661,7 @@ class FamilyAppPanel extends HTMLElement {
         const nanny = col.nannies.includes(i);
         if (isMulti(i) && !(match(i.owner) || (i.owner && i.owner.family))) continue;
         if (!isMulti(i) && !nanny && !match(i.owner)) continue;
-        if (isMulti(i)) {
+        if (isMulti(i) && this._adQuiet(i)) {
           const key = this._evKey(i);
           if (!bannerSeen.has(key)) { bannerSeen.add(key); banners.push({ i, cur: true }); }
           continue;
@@ -3714,6 +3721,12 @@ class FamilyAppPanel extends HTMLElement {
         const timeCol = i.t.allDay ? `<span class="ht all">ganzer Tag</span>` : `<span class="ht">${this._fmtTime(i.t.s)}<small>${this._fmtTime(i.t.e)}</small></span>`;
         if (it.lesson) { rows += `<button class="hev wles" data-act="evopen" data-k="${this._evKey(i)}">${timeCol}<span class="t"><span>${esc(i.title)}</span></span><span class="wtag">Schule</span></button>`; continue; }
         const subs = [];
+        if (i.t.allDay && this._adDays(i) > 1) {
+          const last = new Date(i.t.e); last.setDate(last.getDate() - 1);
+          const n = Math.round((x.d - new Date(i.t.s.getFullYear(), i.t.s.getMonth(), i.t.s.getDate())) / 864e5) + 1;
+          subs.push(`Tag ${n} von ${this._adDays(i)}`);
+        }
+        if (this._adSuspicious(i)) subs.push(`⚠︎ über ${this._adDays(i)} Tage – stimmt das?`);
         const loc = this._evLoc(i.ev); if (loc) subs.push(esc(loc));
         const pk = this._evPack(i.ev); if (pk) subs.push(esc(pk));
         rows += `<button class="hev" data-act="evopen" data-k="${this._evKey(i)}">${timeCol}<span class="hbar" style="background:${esc(it.o.color || "var(--fa-accent)")}"></span>
@@ -3764,7 +3777,6 @@ class FamilyAppPanel extends HTMLElement {
       for (const n of x.nannies) if (n.t.allDay) h += `<button class="wad" data-act="evopen" data-k="${this._evKey(n)}" style="--pc:${esc(this._nannyColor(this._nannyName(n.title)))}">${esc(n.title)}</button>`;
       for (const k of x.sick) h += `<button class="wad sickad" data-act="evopen" data-k="${this._evKey(k)}">${esc(k.person.name)} krank</button>`;
       if (x.missing) h += chip(x, true);
-      for (const it of x.items) if (it.i.t.allDay && !it.nanny) h += `<button class="wad full" data-act="evopen" data-k="${this._evKey(it.i)}" style="--pc:${esc(it.o.color || "var(--fa-accent)")}">${esc(this._plainTitle(it.i))}</button>`;
       return `<div class="wlane">${h}</div>`;
     }).join("");
     const cols = days.map((x) => {
@@ -3783,7 +3795,12 @@ class FamilyAppPanel extends HTMLElement {
         e.lane = lane; cluster.push(e); cEnd = Math.max(cEnd, e.b);
       }
       flush();
-      let h = x.nannies.filter((n) => !n.t.allDay).map((n) => {
+      const bands = x.items.filter((it) => it.i.t.allDay && !it.nanny);
+      let h = bands.map((it, bi) => {
+        const i = it.i, w = 100 / bands.length, warn = this._adSuspicious(i);
+        const lab = (warn ? "⚠︎ " : "") + this._plainTitle(i);
+        return `<button class="wband ${warn ? "warn" : ""}" data-act="evopen" data-k="${this._evKey(i)}" title="${esc(lab)}" style="left:calc(${bi * w}% + 1px);width:calc(${w}% - 2px);--pc:${esc(it.o.color || "var(--fa-accent)")}"><b>${esc(lab)}</b></button>`;
+      }).join("") + x.nannies.filter((n) => !n.t.allDay).map((n) => {
         const a = Math.max(H0, this._ymd(n.t.s) === this._ymd(x.d) ? hrs(n.t.s) : 0), b = Math.min(H1, this._ymd(n.t.e) === this._ymd(x.d) ? hrs(n.t.e) : H1);
         const nm = this._nannyName(n.title) || n.title;
         return `<button class="wnan" data-act="evopen" data-k="${this._evKey(n)}" style="top:${(a - H0) * ph}px;height:${Math.max(ph / 2, (b - a) * ph) - 2}px;--pc:${esc(this._nannyColor(nm))}"><b>${esc(phone ? nm : n.title)}</b>${phone ? "" : `<span>${this._fmtTime(n.t.s)}–${this._fmtTime(n.t.e)}</span>`}</button>`;
@@ -3806,6 +3823,10 @@ class FamilyAppPanel extends HTMLElement {
       <div></div>${lanes}
       <div class="wtimes" style="height:${H}px">${times}</div>${cols}</div>`;
   }
+
+  _adDays(i) { return Math.max(1, Math.round((i.t.e - i.t.s) / 864e5)); }
+  _adQuiet(i) { return /ferien|feiertag/i.test(i.title || ""); }
+  _adSuspicious(i) { return i.t.allDay && this._adDays(i) > 3 && !/ferien|feiertag|urlaub|reise|ausflug|klassenfahrt|wittenberge|usedom/i.test((i.title || "") + " " + ((i.ev && i.ev.description) || "")); }
 
   _goDay(delta) {
     this._dayOffset = delta === 0 ? 0 : this._dayOffset + delta;
